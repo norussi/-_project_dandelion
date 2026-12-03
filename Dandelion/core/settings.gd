@@ -34,11 +34,13 @@ const ACTIONS := [
 	["phone", "휴대폰 음성 안내", "key:%d" % KEY_Q, ["visual_walk"]],
 	["restart_game", "처음부터 다시 (일시정지 중)", "key:%d" % KEY_R, ["visual_walk"]],
 	["toggle_view", "화면 보기 켜고 끄기 (엔딩 후 다시보기)", "key:%d" % KEY_V, ["visual_walk"]],
+	["status_voice", "지금 상황 듣기 (위치·발밑·손 닿는 곳)", "key:%d" % KEY_H, ["visual_walk"]],
+	["repeat_voice", "마지막 안내 다시 듣기 (거듭 누르면 그 전 안내)", "key:%d" % KEY_G, ["visual_walk"]],
 	# 화재 대피
 	["crouch_toggle", "자세 낮추기 켜고 끄기", "key:%d" % KEY_C, ["fire_escape"]],
 	["cover", "코와 입 막기 (누르고 있기)", "key:%d" % KEY_F, ["fire_escape"]],
-	["turn_left", "왼쪽으로 돌기", "key:%d" % KEY_LEFT, ["fire_escape"]],
-	["turn_right", "오른쪽으로 돌기", "key:%d" % KEY_RIGHT, ["fire_escape"]],
+	["turn_left", "왼쪽으로 돌기", "key:%d" % KEY_LEFT, ["visual_walk", "fire_escape"]],
+	["turn_right", "오른쪽으로 돌기", "key:%d" % KEY_RIGHT, ["visual_walk", "fire_escape"]],
 ]
 
 ## 화재 대피 본체(FireEscape)는 이동과 자세 낮추기에 다른 액션 이름을 쓴다.
@@ -65,6 +67,7 @@ const DEFAULTS := {
 	"show_aim": true,
 	"auto_sweep": true,         # 걸을 때 지팡이가 걸음에 맞춰 자동으로 좌우를 짚는다
 	"fullscreen": false,
+	"voice_mode": false,        # 시각장애인용 음성 모드: 모든 안내·메뉴를 읽고 키보드만으로 플레이 (F1)
 }
 
 var values := DEFAULTS.duplicate()
@@ -298,6 +301,14 @@ func speak(line: String) -> void:
 	if tts_voice == "" or not bool(get_value("tts_enabled")):
 		return
 	DisplayServer.tts_speak(line, tts_voice, int(get_value("tts_volume")), 1.0, float(get_value("tts_rate")), 0, true)
+
+
+## 음성 모드(접근성)에서 쓰는 읽기. '음성 안내 읽어 주기' 설정과 상관없이 읽는다.
+## interrupt가 false면 지금 읽는 말 뒤에 이어서 읽는다.
+func speak_raw(line: String, interrupt := true) -> void:
+	if tts_voice == "" or line.strip_edges() == "":
+		return
+	DisplayServer.tts_speak(line, tts_voice, maxi(int(get_value("tts_volume")), 40), 1.0, float(get_value("tts_rate")), 0, interrupt)
 
 
 func stop_speaking() -> void:

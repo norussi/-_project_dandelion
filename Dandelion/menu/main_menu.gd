@@ -12,6 +12,7 @@ var home: Control
 var mode_select: Control
 var settings_menu: Control
 var play_button: Button
+var voice_note: Label
 var github_button: Button
 var ui_layer: Control
 var built_scale := 1.0
@@ -25,11 +26,18 @@ func _ready() -> void:
 	add_child(scene_bg)
 	_build_ui()
 	Settings.changed.connect(_on_settings_changed)
+	A11y.toggled.connect(_on_voice_toggled)
 	if Game.return_to_mode_select:
 		Game.return_to_mode_select = false
 		_show_mode_select(false)
 	else:
 		play_button.call_deferred("grab_focus")
+		if A11y.enabled():
+			A11y.announce("민들레 메인 메뉴. 플레이, 설정, 종료가 있습니다. 위아래 화살표로 고르고 엔터를 누릅니다.")
+		elif not Game.voice_hint_given:
+			# 화면을 볼 수 없는 사람도 음성 모드를 켤 수 있게, 처음 한 번은 켜는 방법을 읽어 준다
+			A11y.say("민들레. 시각장애인용 음성 모드를 켜려면 F1 키를 누르세요.", true, true)
+	Game.voice_hint_given = true
 	modulate = Color(1, 1, 1, 0)
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.8)
 
@@ -154,6 +162,19 @@ func _build_ui() -> void:
 	godot_mark.mouse_exited.connect(func(): mark_bg.bg_color.a = 0.45)
 	ui_layer.add_child(godot_mark)
 
+	# ---- 왼쪽 아래: 음성 모드 안내 (버전 위)
+	voice_note = Label.new()
+	voice_note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	voice_note.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	voice_note.offset_left = 28
+	voice_note.offset_bottom = -54
+	voice_note.add_theme_font_size_override("font_size", Settings.font_size(14))
+	voice_note.add_theme_color_override("font_color", Color(UiTheme.CREAM, 0.85))
+	voice_note.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	voice_note.add_theme_constant_override("shadow_offset_y", 1)
+	ui_layer.add_child(voice_note)
+	_update_voice_note()
+
 	# ---- 왼쪽 아래: 버전
 	var ver := Label.new()
 	ver.text = "v%s" % Game.VERSION
@@ -192,6 +213,15 @@ func _fade_in(c: CanvasItem) -> void:
 	c.visible = true
 	c.modulate.a = 0.0
 	create_tween().tween_property(c, "modulate:a", 1.0, 0.25)
+
+
+func _update_voice_note() -> void:
+	voice_note.text = "F1  시각장애인용 음성 모드 · %s" % ("켜짐" if A11y.enabled() else "꺼짐")
+
+
+func _on_voice_toggled(_on: bool) -> void:
+	if is_instance_valid(voice_note):
+		_update_voice_note()
 
 
 func _on_play() -> void:

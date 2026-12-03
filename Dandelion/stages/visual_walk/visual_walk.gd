@@ -101,6 +101,19 @@ var pitch := -0.55
 var message_ttl := 0.0
 var status: Label
 var message: Label
+var sub_box: PanelContainer      # 자막 바탕 (v0.4.6: 어두운 반투명 상자)
+var speaker_label: Label         # 말하는 사람 (지나가던 사람, 휴대폰 음성 안내 …)
+var message_low := false         # 지금 자막이 지팡이 접촉 같은 가벼운 안내인지
+var _shown_text := ""
+var last_near_kind := ""         # 음성 모드: 손 닿는 곳이 바뀌면 읽는다
+var repeat_back := 0              # 다시 듣기: 거듭 누르면 한 칸씩 앞 안내로
+var repeat_time := -100.0
+var repeating := false
+var turn_sector := 999            # 음성 모드: 45도마다 '틱'
+var paving_aligned := false       # 음성 모드: 점자블록 방향을 바라보면 확인음
+var sound_tick: AudioStreamWAV
+var sound_align: AudioStreamWAV
+const TURN_SPEED := 1.9          # ←/→ 키로 몸 돌리는 속도 (rad/s)
 var aim: Label
 var panel: PanelContainer
 var title: Label
@@ -118,6 +131,7 @@ var sound_beacon: AudioStreamWAV
 var sound_knock: AudioStreamWAV
 var sound_thud: AudioStreamWAV
 var sound_paving: AudioStreamWAV
+var sound_warning: AudioStreamWAV   # 점형블록: 줄무늬보다 낮고 거친 소리
 var sound_noise: AudioStreamWAV
 var sound_locator: AudioStreamWAV
 var sound_guide: AudioStreamWAV
@@ -189,6 +203,9 @@ var tut_touched_paving := false
 var tut_ducked := false
 var tut_door_nodes: Array[Node] = []
 var tut_exit_open := false
+var voice_tut_step := -1          # 음성 모드 전용 소리 연습 단계 (-1: 아님)
+var voice_turned := 0.0           # 소리 연습 1: 돌아간 각도 합
+var voice_last_yaw := 0.0
 # 도와주는 사람
 var no_paving_time := 0.0
 var last_paving_pos := Vector3(0, 0.05, 3.2)
@@ -270,6 +287,7 @@ func _ready() -> void:
 	sound_step = _make_sound(150.0, 0.10, 1)
 	sound_beacon = _make_sound(680.0, 0.55, 2)
 	sound_paving = _make_sound(900.0, 0.22, 3)
+	sound_warning = _make_sound(520.0, 0.26, 3)
 	sound_knock = _make_sound(420.0, 0.18, 4)
 	sound_thud = _make_sound(90.0, 0.35, 5)
 	sound_noise = _make_sound(60.0, 1.0, 6)
@@ -281,6 +299,8 @@ func _ready() -> void:
 	sound_click = _make_sound(2400.0, 0.04, 12)
 	sound_chime = _make_sound(1175.0, 1.1, 13)
 	sound_door = _make_sound(180.0, 0.5, 14)
+	sound_tick = _make_sound(1700.0, 0.03, 12)
+	sound_align = _make_sound(880.0, 0.32, 15)
 	replay = Game.visual_walk_replay
 	_start_noise()
 	_reroll_gps()
@@ -820,7 +840,9 @@ func _build_ui() -> void:
 	hud.add_child(fade)
 	status = Label.new()
 	status.position = Vector2(28,22)
-	status.add_theme_color_override("font_color", Color(0.45,0.45,0.45))
+	status.add_theme_color_override("font_color", Color(0.72,0.72,0.72))
+	status.add_theme_color_override("font_outline_color", Color(0,0,0))
+	status.add_theme_constant_override("outline_size", 4)
 	status.add_theme_font_size_override("font_size", Settings.font_size(16))
 	hud.add_child(status)
 	aim = Label.new()
@@ -832,16 +854,48 @@ func _build_ui() -> void:
 	aim.size = Vector2(20,30)
 	aim.visible = false
 	hud.add_child(aim)
+	# 자막: 화면 아래 가운데의 어두운 반투명 상자. 밝은 다시보기 화면이나 윤곽선 위에서도 읽히게
+	# 글자를 키우고 테두리를 두르며, 말하는 사람은 따로 위에 작게 표시한다.
+	sub_box = PanelContainer.new()
+	sub_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	sub_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	sub_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	sub_box.offset_left = -480
+	sub_box.offset_right = 480
+	sub_box.offset_bottom = -30
+	sub_box.offset_top = -30
+	sub_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sub_style := StyleBoxFlat.new()
+	sub_style.bg_color = Color(0.0, 0.0, 0.0, 0.82)
+	sub_style.set_corner_radius_all(12)
+	sub_style.content_margin_left = 26
+	sub_style.content_margin_right = 26
+	sub_style.content_margin_top = 12
+	sub_style.content_margin_bottom = 14
+	sub_box.add_theme_stylebox_override("panel", sub_style)
+	sub_box.visible = false
+	hud.add_child(sub_box)
+	var sub_col := VBoxContainer.new()
+	sub_col.add_theme_constant_override("separation", 2)
+	sub_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sub_box.add_child(sub_col)
+	speaker_label = Label.new()
+	speaker_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	speaker_label.add_theme_font_size_override("font_size", Settings.font_size(15))
+	speaker_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.38))
+	speaker_label.visible = false
+	sub_col.add_child(speaker_label)
 	message = Label.new()
-	message.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	message.offset_top = -130
-	message.offset_bottom = -24
-	message.offset_left = 30
-	message.offset_right = -30
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hud.add_child(message)
+	message.custom_minimum_size.x = 860
+	message.add_theme_font_size_override("font_size", Settings.font_size(21))
+	message.add_theme_color_override("font_color", Color(0.97, 0.97, 0.95))
+	message.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	message.add_theme_constant_override("outline_size", 5)
+	message.add_theme_constant_override("line_spacing", 4)
+	sub_col.add_child(message)
 	touch_view = Control.new()
 	touch_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	touch_view.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -920,6 +974,7 @@ func _show_intro() -> void:
 		settings_button.visible = true
 		menu_button.visible = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_announce_panel()
 		return
 	title.text = "민들레  /  DANDELION"
 	body.text = ("밤 11시 47분, 병원에서 전화가 왔다.\n“아버님이 깨어나셨어요. 5층 503호에서 계속 찾고 계십니다.”\n\n"
@@ -928,6 +983,7 @@ func _show_intro() -> void:
 		+ "· 알 수 있는 것은 지팡이 끝이 닿은 곳과, 가까운 벽에서 돌아오는 희미한 울림뿐.\n"
 		+ "· 허리 위 물체는 지팡이로 알 수 없다. 머리 높이에 무언가 있으면 %s를 누른 채 몸을 낮추자.\n\n" % _k("crouch")
 		+ _controls_line() + "\n\n"
+		+ ("음성 모드: 화면의 안내를 모두 읽어 준다. 연습부터 시작하면 걷는 연습 앞에 음성 모드에서만 하는 소리 연습(방향 소리, 지금 상황 듣기, 안내 다시 듣기)을 먼저 한다. 메뉴는 화살표와 Enter.\n\n" if A11y.enabled() else "")
 		+ "처음이라면 집 앞 복도에서 짧은 연습부터 시작하자. (약 2분)\n"
 		+ "헤드폰 권장. 실제 감각의 재현이 아닌 허구적 시각화입니다.")
 	action.text = "연습부터 시작하기"
@@ -936,11 +992,13 @@ func _show_intro() -> void:
 	settings_button.visible = true
 	menu_button.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_announce_panel()
 
 
 func _controls_line() -> String:
 	return ("%s/%s 걷기 · %s/%s 옆걸음 · 마우스 몸 돌리기/숙이기 · %s 서두르기 · %s 웅크리기\n" % [_k("forward"), _k("back"), _k("left"), _k("right"), _k("sprint"), _k("crouch")]
-		+ "%s 짚기 · %s 발 앞 짚기 · %s 손으로 더듬기 · %s 휴대폰 안내 · %s 일시정지" % [_k("cane_tap"), _k("tap"), _k("interact"), _k("phone"), _k("pause_game")])
+		+ "%s 짚기 · %s 발 앞 짚기 · %s 손으로 더듬기 · %s 휴대폰 안내 · %s 일시정지\n" % [_k("cane_tap"), _k("tap"), _k("interact"), _k("phone"), _k("pause_game")]
+		+ "%s/%s 몸 돌리기 · %s 지금 상황 듣기 · %s 안내 다시 듣기 · F1 시각장애인용 음성 모드 (%s)" % [_k("turn_left"), _k("turn_right"), _k("status_voice"), _k("repeat_voice"), "켜짐" if A11y.enabled() else "꺼짐"])
 
 
 func _show_pause_text() -> void:
@@ -957,13 +1015,16 @@ func _show_pause_text() -> void:
 		+ "· 점자블록을 오래 찾지 못하면 지나가던 사람이 먼저 도움을 묻는다. 사양할 수도 있다.\n"
 		+ "· 골목 찻길에는 신호등이 없다. 차 소리가 멀어진 것을 확인하고 건너자.\n"
 		+ "· 큰길: 이쪽 신호기는 고장이다. 양쪽 차 소리가 멎고 건너편 기둥의 유도음이 들리면 녹색 신호다.\n"
-		+ "· 엘리베이터 버튼 위에는 점자가 있다. 버튼 위를 천천히 훑으면 읽을 수 있다.\n\n"
+		+ "· 엘리베이터 버튼 위에는 점자가 있다. 버튼 위를 천천히 훑으면 읽을 수 있다.\n"
+		+ ("· 음성 모드: 몸을 돌리면 45도마다 ‘틱’(앞·뒤·좌·우는 조금 높은 소리), 발밑 점자블록이 이어지는 방향을 바라보면 ‘띠링’. 띠링은 앞뒤 두 방향에서 난다.\n" if A11y.enabled() else "")
+		+ "\n"
 		+ "%s: 계속하기 · %s: 처음부터 다시 시작" % [_k("pause_game"), _k("restart_game")])
 	action.text = "다시 걷는다"
 	skip_button.text = "연습 건너뛰기"
 	skip_button.visible = tutorial_active
 	settings_button.visible = true
 	menu_button.visible = true
+	_announce_panel()
 
 
 func _open_settings() -> void:
@@ -1035,12 +1096,23 @@ func _on_skip() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if settings_open:
 		return
+	if event.is_action_pressed("repeat_voice"):
+		_repeat_voice()
+		if playing and not paused and not finished:
+			_voice_tut_event("repeat")
+		return
 	if event.is_action_pressed("restart_game") and (paused or finished):
 		get_tree().reload_current_scene()
 		return
 	if touch_open:
 		if event.is_action_pressed("interact") or event.is_action_pressed("pause_game"):
 			_close_touch()
+		elif event.is_action_pressed("ui_up") or event.is_action_pressed("ui_left"):
+			_touch_step(-1)
+		elif event.is_action_pressed("ui_down") or event.is_action_pressed("ui_right"):
+			_touch_step(1)
+		elif event.is_action_pressed("ui_accept"):
+			_press_touch()
 		return
 	if help_choice_open and not paused and event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_1:
@@ -1079,6 +1151,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_start_tap(_cane_target(true))
 	if event.is_action_pressed("phone"):
 		_phone_guide()
+	if event.is_action_pressed("status_voice"):
+		_speak_status()
+		_voice_tut_event("status")
 	if event.is_action_pressed("interact"):
 		_interact()
 
@@ -1103,6 +1178,13 @@ func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("left", "right", "forward", "back")
 	if stun > 0 or touch_open or helping:
 		input = Vector2.ZERO
+	else:
+		if voice_tut_step >= 0:
+			input = Vector2.ZERO   # 소리 연습: 걷지 않고 몸만 돌린다
+		# ←/→ 키로 몸 돌리기 (마우스 없이도 플레이할 수 있게)
+		var turn := Input.get_axis("turn_left", "turn_right")
+		if turn != 0.0:
+			player.rotation.y -= turn * TURN_SPEED * delta
 	var direction := player.transform.basis * Vector3(input.x, 0, input.y)
 	var speed := SPEED * (SPRINT_MULT if Input.is_action_pressed("sprint") and crouch_t < 0.5 else 1.0)
 	speed *= lerpf(1.0, CROUCH_SPEED, crouch_t)
@@ -1133,6 +1215,7 @@ func _physics_process(delta: float) -> void:
 	camera.position.y = eye - absf(sin(step_phase * PI)) * 0.016 * minf(moved * 60.0, 1.0)
 
 	_update_cane(delta, touchdown)
+	_turn_feedback()
 	if shake > 0:
 		shake = maxf(shake - delta, 0)
 		var fx := 1.0 if Settings.screen_effects else 0.0
@@ -1175,7 +1258,9 @@ func _physics_process(delta: float) -> void:
 	var hint := ""
 	if not near_item.is_empty():
 		hint = _k("interact") + "  " + str(near_item["hint"]) + "   ·   "
-	if tutorial_active:
+	if voice_tut_step >= 0:
+		hint = "소리 연습 %d/4   ·   " % (voice_tut_step + 1) + hint
+	elif tutorial_active:
 		hint = "연습 %d/5   ·   " % mini(tut_step + 1, 5) + hint
 	status.text = hint + "%s 짚기 · %s 웅크리기 · %s 휴대폰 · %s 도움말" % [_k("cane_tap"), _k("crouch"), _k("phone"), _k("pause_game")]
 	if replay:
@@ -1346,7 +1431,7 @@ func _cane_impact(info: Dictionary) -> void:
 		_pulse(p, TOUCH_RADIUS, ECHO_TAP)
 		var surface := _surface_at(p)
 		if surface != "":
-			_play_sound(sound_paving, p, -10)
+			_play_sound(sound_warning if surface == "warning" else sound_paving, p, -10)
 			_touched_paving(p)
 		else:
 			_play_sound(sound_tap, p + Vector3(0,0.05,0), -9)
@@ -1446,11 +1531,11 @@ func _paving_feedback(surface: String) -> void:
 			_notify("지팡이 끝에 길게 솟은 줄무늬가 느껴진다. 점자블록이다. 이 줄을 따라가면 된다.", 6)
 		elif surface == "warning":
 			if p.z < -45.5 and p.z > -47.5:
-				_notify("오돌토돌한 점형블록 — 여기서 길이 끝난다. 앞은 차도다.", 4)
+				_notify("오돌토돌한 점형블록 — 여기서 길이 끝난다. 앞은 차도다.", 4, true)
 			elif p.z < -73.0:
-				_notify("점형블록 — 엘리베이터 앞이다. 문 오른쪽 벽에 호출 버튼이 있다.", 4)
+				_notify("점형블록 — 엘리베이터 앞이다. 문 오른쪽 벽에 호출 버튼이 있다.", 4, true)
 			else:
-				_notify("오돌토돌한 점형블록 — 방향이 바뀌거나 무언가 앞에 있다는 표시다.", 4)
+				_notify("오돌토돌한 점형블록 — 방향이 바뀌거나 무언가 앞에 있다는 표시다.", 4, true)
 		was_on_paving = true
 		return
 	if was_on_paving:
@@ -1461,7 +1546,7 @@ func _paving_feedback(surface: String) -> void:
 				paving_lost_msg = true
 				_notify("점자블록이 갑자기 끊겼다. 공사하면서 뜯어낸 것 같다.\n여기서부터는 어디로 가야 하지?", 7)
 			elif p.z > -46.0:
-				_notify("점자블록을 놓쳤다. 좌우를 짚으며 다시 찾아보자.", 3.5)
+				_notify("점자블록을 놓쳤다. 좌우를 짚으며 다시 찾아보자.", 3.5, true)
 
 func _describe_contact(label: String, prefix: String) -> void:
 	var last: float = last_label_time.get(label, -100.0)
@@ -1496,7 +1581,7 @@ func _describe_contact(label: String, prefix: String) -> void:
 		"tut_door": "유리문 — 공동현관이다. 오른쪽 벽에 열림 버튼이 있다. (%s)" % _k("interact"),
 	}
 	if texts.has(label):
-		_notify(prefix + str(texts[label]), 4.5)
+		_notify(prefix + str(texts[label]), 4.5, prefix == "")
 	elif prefix != "":
 		_notify(prefix + "무언가 단단한 것.", 2.5)
 
@@ -1879,6 +1964,7 @@ func _update_near_item() -> void:
 			continue
 		best = d
 		near_item = item
+	_voice_near_item()
 
 func _interact() -> void:
 	if near_item.is_empty():
@@ -1936,6 +2022,8 @@ func _open_touch(kind: String, item: Dictionary) -> void:
 		touch_items.append({"pos": c + Vector2(0, 90), "braille": "", "text": "문 두드리기", "id": "knock", "button": true, "room": room})
 	touch_view.visible = true
 	message.text = ""
+	if A11y.enabled():
+		A11y.announce("%s. 위아래 화살표로 손끝을 옮겨 점자를 읽고, 엔터로 누릅니다. %s 키로 손을 뗍니다." % [touch_title, _k("interact")])
 	aim.visible = false
 	marker.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1965,6 +2053,7 @@ func _hover_at(pos: Vector2) -> void:
 		touch_dwell = 0.0
 		if hover >= 0:
 			_play_sound(sound_click, player.global_position + Vector3(0, 1.1, -0.4), -30)
+			_voice_touch_item(hover)
 
 func _press_touch() -> void:
 	if touch_hover < 0:
@@ -1989,6 +2078,7 @@ func _on_touch_input(event: InputEvent) -> void:
 		_press_touch()
 
 func _process(delta: float) -> void:
+	_sync_subtitle()
 	if touch_open:
 		touch_dwell += delta
 		touch_view.queue_redraw()
@@ -2034,7 +2124,7 @@ func _draw_touch() -> void:
 			else:
 				reading = str(item["text"])
 		touch_view.draw_string(ui_font, c + Vector2(-210, 226), reading, HORIZONTAL_ALIGNMENT_CENTER, 420, 20, Color(1, 1, 1))
-	touch_view.draw_string(ui_font, c + Vector2(-210, -224), "마우스로 천천히 훑어 점자 읽기 · 클릭: 누르기 · %s / %s: 손 떼기" % [_k("interact"), _k("pause_game")], HORIZONTAL_ALIGNMENT_LEFT, 420, 13, Color(0.42, 0.42, 0.42))
+	touch_view.draw_string(ui_font, c + Vector2(-210, -224), "마우스로 훑거나 ↑↓ · 클릭/Enter: 누르기 · %s / %s: 손 떼기" % [_k("interact"), _k("pause_game")], HORIZONTAL_ALIGNMENT_LEFT, 420, 13, Color(0.55, 0.55, 0.55))
 
 func _knock(room: int) -> void:
 	_play_sound(sound_knock, player.global_position + Vector3(0, 1.3, -0.6), -2)
@@ -2078,7 +2168,7 @@ func _phone_guide() -> void:
 	gps_cooldown = 3.0
 	if tutorial_active:
 		var tline := "현재 위치는 집 앞입니다. 목적지까지 약 70미터, 12시 방향입니다."
-		_notify("휴대폰 음성 안내: “%s”\n(실제 휴대폰 보행 안내처럼 대략적인 거리와 시계 방향으로만 알려 준다)" % tline, 6)
+		_notify("휴대폰 음성 안내: “%s”\n(실제 휴대폰 보행 안내처럼 대략적인 거리와 시계 방향으로만 알려 준다)" % tline, 6, false, false)
 		_speak(tline)
 		if tut_step == 3:
 			get_tree().create_timer(2.5).timeout.connect(func(): _tut_advance(4))
@@ -2095,22 +2185,243 @@ func _phone_guide() -> void:
 		hour += 12
 	var meters := int(round(Vector2(to_goal.x, to_goal.z).length() / 5.0) * 5)
 	var line := "목적지까지 약 %d미터, %d시 방향입니다." % [maxi(meters, 5), hour]
-	_notify("휴대폰 음성 안내: “%s”\n(건물 사이 골목에서는 위치 오차가 수 미터에 이른다)" % line, 5)
+	_notify("휴대폰 음성 안내: “%s”\n(건물 사이 골목에서는 위치 오차가 수 미터에 이른다)" % line, 5, false, false)
 	_speak(line)
 
 func _say(line: String, duration: float) -> void:
-	_notify("(음성 안내) “%s”" % line, duration)
+	_notify("(음성 안내) “%s”" % line, duration, false, false)
 	_speak(line)
 
 func _speak(line: String) -> void:
-	Settings.speak(line)
+	# 게임 속 목소리(신호기, 휴대폰, 도우미). 음성 모드에서는 '음성 안내 읽어 주기' 설정과 상관없이 읽는다.
+	if A11y.enabled():
+		Settings.speak_raw(line)
+	else:
+		Settings.speak(line)
 
 func _find_tts_voice() -> void:
 	tts_voice = Settings.tts_voice
 
-func _notify(text: String, duration: float) -> void:
-	message.text = text
+## 자막을 띄운다. low: 지팡이 접촉처럼 가벼운 안내 — 더 중요한 안내가 떠 있으면 덮지 않는다.
+## speak: 음성 모드에서 읽을지 (게임 속 목소리로 따로 읽는 말은 false).
+func _notify(text: String, duration: float, low := false, speak := true) -> void:
+	if low and not message_low and message_ttl > 1.2 and message.text != "":
+		return
+	message_low = low
+	var body_text := text
+	speaker_label.visible = false
+	for pre in [["지나가던 사람: ", "지나가던 사람"], ["나: ", "나"], ["휴대폰 음성 안내: ", "휴대폰 음성 안내"], ["(음성 안내) ", "음성 안내"]]:
+		if text.begins_with(pre[0]):
+			speaker_label.text = pre[1]
+			speaker_label.visible = true
+			body_text = text.substr(str(pre[0]).length())
+			break
+	message.text = body_text
 	message_ttl = duration
+	if not low and not repeating:
+		A11y.remember(text)
+		repeat_back = 0
+	if speak and A11y.enabled():
+		A11y.say(_listen_line(text), not (low and A11y.is_speaking()))
+
+
+## 음성 모드에서 읽을 말: 키 이름을 붙이고, 보는 사람용 문구를 듣는 사람용으로 바꾼다
+func _listen_line(text: String) -> String:
+	return A11y.for_listener(text.replace("(%s)" % _k("interact"), "(%s 키)" % _k("interact")))
+
+
+## G: 마지막 안내 다시 듣기. 2.5초 안에 다시 누르면 그 전 안내로 한 칸씩 거슬러 간다.
+## 시작·일시정지·엔딩 화면에서는 그 화면의 내용을 다시 읽는다.
+func _repeat_voice() -> void:
+	if panel.visible:
+		if A11y.enabled():
+			A11y.say_again(A11y.for_listener(title.text.replace("/", ",") + ". " + body.text))
+		return
+	var h := A11y.history
+	if h.is_empty():
+		if A11y.enabled():
+			A11y.say_again("아직 다시 들을 안내가 없다.")
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - repeat_time < 2.5:
+		repeat_back = mini(repeat_back + 1, h.size() - 1)
+	else:
+		repeat_back = 0
+	repeat_time = now
+	var text: String = h[h.size() - 1 - repeat_back]
+	repeating = true
+	_notify(text, maxf(4.0, text.length() * 0.09), false, false)
+	repeating = false
+	if A11y.enabled():
+		var pre := "" if repeat_back == 0 else "%d개 전 안내. " % repeat_back
+		A11y.say_again(pre + _listen_line(text))
+
+
+## 음성 모드: 몸을 돌릴 때 45도마다 '틱', 점자블록이 이어지는 방향을 바라보면 '띠-링'
+func _turn_feedback() -> void:
+	if not A11y.enabled() or helping:
+		turn_sector = 999
+		return
+	var f := -player.global_transform.basis.z
+	var deg := fposmod(rad_to_deg(atan2(f.x, -f.z)), 360.0)
+	var sector := int(floor((deg + 22.5) / 45.0)) % 8   # 0: 처음 출발 방향(병원 쪽), 2: 오른쪽 …
+	if turn_sector != 999 and sector != turn_sector:
+		_ui_sound(sound_tick, -16.0 if sector % 2 == 0 else -22.0, 1.25 if sector % 2 == 0 else 1.0)
+	turn_sector = sector
+	var along := _paving_dir_near(player.global_position)
+	if along == Vector2.ZERO:
+		paving_aligned = false
+		return
+	var d := absf(Vector2(f.x, f.z).normalized().dot(along))
+	if not paving_aligned and d > cos(deg_to_rad(9.0)):
+		paving_aligned = true
+		_ui_sound(sound_align, -12.0, 1.0)
+		_voice_tut_event("align")
+	elif paving_aligned and d < cos(deg_to_rad(18.0)):
+		paving_aligned = false
+
+
+## 발밑 1m 안의 줄무늬 점자블록이 이어지는 방향 (없으면 0)
+func _paving_dir_near(p: Vector3) -> Vector2:
+	var q := Vector2(p.x, p.z)
+	var best := Vector2.ZERO
+	var best_d := 1.0
+	for r in paving_rects:
+		var c := Vector2(clampf(q.x, r.position.x, r.end.x), clampf(q.y, r.position.y, r.end.y))
+		var dist := c.distance_to(q)
+		if dist <= best_d and maxf(r.size.x, r.size.y) > 1.5:
+			best_d = dist
+			best = Vector2(0, 1) if r.size.y > r.size.x else Vector2(1, 0)
+	return best
+
+
+## 머리 가운데에서 들리는 안내용 소리 (3D 위치 없음)
+func _ui_sound(stream: AudioStreamWAV, volume: float, pitch: float) -> void:
+	var sp := AudioStreamPlayer.new()
+	sp.stream = stream
+	sp.volume_db = volume
+	sp.pitch_scale = pitch
+	add_child(sp)
+	sp.finished.connect(sp.queue_free)
+	sp.play()
+
+
+func _sync_subtitle() -> void:
+	var show := message.visible and message.text != ""
+	if not show:
+		speaker_label.visible = false
+	sub_box.visible = show
+	if show and message.text != _shown_text:
+		sub_box.modulate.a = 0.0
+		create_tween().tween_property(sub_box, "modulate:a", 1.0, 0.15)
+	_shown_text = message.text if show else ""
+
+
+# ---------------------------------------------------------------- v0.4.6: 음성 모드 (시각장애인 플레이)
+
+## H: 지금 상황 듣기 — 어디쯤인지, 발밑, 몸이 향한 쪽, 손이 닿는 곳
+func _speak_status() -> void:
+	var p := player.global_position
+	var parts: Array[String] = []
+	parts.append(_where_text(p))
+	var surface := _surface_at(p)
+	var under := "보도"
+	if surface == "linear":
+		under = "줄무늬 점자블록"
+	elif surface == "warning":
+		under = "오돌토돌한 점형블록"
+	elif p.z < ROAD_Z0 and p.z > ROAD_Z1 and absf(p.x) < 30.0 and not tutorial_active:
+		under = "차도의 아스팔트"
+	elif p.z < SIDE_Z0 and p.z > SIDE_Z1 and absf(p.x) < SIDE_HALF_X and not tutorial_active:
+		under = "골목 찻길의 아스팔트"
+	elif p.z < -62.5 or p.x > 40.0 or tutorial_active:
+		under = "실내 바닥"
+	parts.append("발밑은 %s." % under)
+	if not (p.z < -62.5 or p.x > 40.0 or tutorial_active):
+		parts.append(_facing_text())
+	_update_near_item()
+	if not near_item.is_empty():
+		parts.append("손이 닿는 곳에 %s. %s 키." % [str(near_item["hint"]), _k("interact")])
+	_notify("지금 상황 — " + " ".join(parts), 7)
+
+
+func _where_text(p: Vector3) -> String:
+	if voice_tut_step >= 0:
+		return "집 앞 복도, 소리 연습 %d단계." % (voice_tut_step + 1)
+	if tutorial_active:
+		return "집 앞 복도, 연습 %d단계." % (tut_step + 1)
+	if _player_in_car():
+		return "엘리베이터 안, %d층." % player_floor
+	if p.x > 40.0:
+		return "병원 %d층 복도. 목적지는 5층 503호." % player_floor
+	if p.z < -62.5:
+		return "병원 1층 로비. 점자블록을 따라 안쪽으로 가면 엘리베이터가 있다."
+	if p.z < ROAD_Z1:
+		return "큰길을 건넌 병원 앞 보도. 현관이 바로 앞에 있다."
+	if p.z < ROAD_Z0:
+		return "큰길 횡단보도 위."
+	if p.z < -43.0:
+		return "큰길 앞. 횡단보도를 건너야 한다. 점형블록 오른쪽에 신호기 기둥이 있다."
+	if p.z < SIDE_Z0 + 1.0 and p.z > SIDE_Z1 - 1.0:
+		return "신호등 없는 골목 찻길. 차 소리가 멀어지면 건너자."
+	if p.z < -24.0:
+		return "골목의 공사 구간."
+	return "골목. 점자블록을 따라 병원 쪽으로 가는 중."
+
+
+func _facing_text() -> String:
+	var f := -player.global_transform.basis.z
+	var a := rad_to_deg(atan2(f.x, -f.z))   # 0: 골목 안쪽(병원 쪽)
+	if absf(a) <= 45.0:
+		return "몸은 병원 쪽, 골목 안쪽을 향하고 있다."
+	if absf(a) >= 135.0:
+		return "몸은 집 쪽, 왔던 길을 향하고 있다."
+	return "몸은 %s 벽 쪽을 향하고 있다." % ("오른쪽" if a > 0.0 else "왼쪽")
+
+
+## 음성 모드: 손이 닿는 곳에 새로 무언가 생기면 알려 준다
+func _voice_near_item() -> void:
+	var kind := str(near_item.get("kind", "")) + str(near_item.get("room", ""))
+	if kind == last_near_kind:
+		return
+	last_near_kind = kind
+	if kind != "" and A11y.enabled() and not touch_open:
+		A11y.say("손 닿는 곳에 %s. %s 키." % [str(near_item["hint"]), _k("interact")], not A11y.is_speaking())
+
+
+## 손으로 더듬기 화면: 화살표로 다음 칸으로 손끝을 옮긴다
+func _touch_step(dir: int) -> void:
+	if touch_items.is_empty():
+		return
+	var i := touch_hover
+	if i < 0:
+		i = 0 if dir > 0 else touch_items.size() - 1
+	else:
+		i = posmod(i + dir, touch_items.size())
+	touch_hover = i
+	touch_dwell = 0.5
+	_play_sound(sound_click, player.global_position + Vector3(0, 1.1, -0.4), -30)
+	_voice_touch_item(i)
+	touch_view.queue_redraw()
+
+
+func _voice_touch_item(i: int) -> void:
+	if not A11y.enabled() or i < 0 or i >= touch_items.size():
+		return
+	var item: Dictionary = touch_items[i]
+	var t := str(item["text"])
+	if str(item["braille"]) != "":
+		t = "점자, " + t
+	if item.get("button", false):
+		t += ", 버튼. 엔터로 누르기"
+	A11y.say(t)
+
+
+## 패널(시작, 일시정지, 엔딩)이 열리면 제목과 내용을 읽고, 주 버튼에 포커스를 준다
+func _announce_panel() -> void:
+	action.call_deferred("grab_focus")
+	if A11y.enabled():
+		A11y.announce(A11y.for_listener(title.text.replace("/", ",") + ". " + body.text))
 
 func _finish() -> void:
 	if finished:
@@ -2167,6 +2478,7 @@ func _show_ending_page() -> void:
 	skip_button.visible = story_page == 3
 	settings_button.visible = false
 	menu_button.visible = story_page == 3
+	_announce_panel()
 
 # ================================================================ audio
 
@@ -2193,7 +2505,7 @@ func _play_sound(stream: AudioStreamWAV, point: Vector3, volume: float, max_rang
 
 # kind: 0 지팡이 · 1 발걸음 · 2 현관 유도음 · 3 점자블록 · 4 물체 · 5 부딪힘 · 6 발전기(반복)
 #       7 신호기 위치 알림음 · 8 횡단 유도음 · 9 엔진(반복) · 10 경적 · 11 엘리베이터 차임 · 12 버튼
-#       13 가게 출입문 차임 · 14 문
+#       13 가게 출입문 차임 · 14 문 · 15 방향 확인음 (띠-링)
 func _make_sound(frequency: float, duration: float, kind: int) -> AudioStreamWAV:
 	var rate := 22050
 	var count := int(duration * rate)
@@ -2262,6 +2574,12 @@ func _make_sound(frequency: float, duration: float, kind: int) -> AudioStreamWAV
 				low = low * 0.92 + rng.randf_range(-1,1) * 0.08
 				wave = sin(TAU * (frequency + 140.0 * t) * t) * 0.35 + low * 2.5
 				envelope = minf(t * 30.0, 1.0) * exp(-t * 5.0)
+			15:
+				# 띠-링: 올라가는 두 음 (점자블록 방향을 바라봤다)
+				var f3 := frequency if t < 0.12 else frequency * 1.5
+				var t3 := t if t < 0.12 else t - 0.12
+				wave = sin(TAU * f3 * t3) * 0.55 + sin(TAU * f3 * 2.0 * t3) * 0.1
+				envelope = minf(t3 * 300.0, 1.0) * exp(-t3 * 14.0)
 		var sample := int(clampf(wave * envelope * 0.65,-1,1) * 32767)
 		data.encode_s16(i * 2, sample)
 	var stream := AudioStreamWAV.new()
@@ -2327,7 +2645,7 @@ func _sweep_tip(hand: Vector3, touchdown: bool, delta: float) -> Vector3:
 			if not sweep_over_paving:
 				# 호를 그리는 지팡이 끝이 점자블록 돌기를 스친다 (드르륵)
 				_pulse(tip, TOUCH_RADIUS, 0.0)
-				_play_sound(sound_paving, tip, -12)
+				_play_sound(sound_warning if over == "warning" else sound_paving, tip, -12)
 				_paving_feedback(over)
 		sweep_over_paving = over != ""
 		if touchdown and not contact:
@@ -2444,12 +2762,113 @@ func _start_tutorial() -> void:
 	player.global_position = Vector3(TUT_X - 1.0, 0.05, 3.4)
 	player.rotation.y = 0.0
 	step_phase = 0.0
-	_tut_prompt()
+	if A11y.enabled():
+		_voice_tut_start()
+	else:
+		_tut_prompt()
+
+
+# ---------------------------------------------------------------- 음성 모드 전용 소리 연습
+# 음성 모드가 켜져 있을 때만, 걷는 연습(1~5) 앞에 한다. 이 동안에는 걷지 않고 몸만 돌린다.
+
+const VOICE_TUT_PROMPTS := [
+	"[소리 연습 1/4] 음성 모드에서만 하는 소리 연습이다. 이 연습에서는 걷지 않고 몸만 돌린다.\n%s/%s 키로 제자리에서 한 바퀴 돌아 보자. 45도 돌 때마다 ‘틱’ 소리가 난다. 앞·뒤·왼쪽·오른쪽을 지날 때는 조금 더 높은 ‘틱’이다. 여덟 번 들리면 한 바퀴다.",
+	"[소리 연습 2/4] 지금은 오른쪽 벽을 보고 서 있다. 발밑에는 점자블록이 앞뒤로 이어진다.\n천천히 몸을 돌려 보자. 점자블록이 이어지는 방향을 바라보면 ‘띠링’ 소리가 난다. 앞쪽, 병원으로 가는 방향을 찾자.",
+	"[소리 연습 3/4] 길을 잃은 것 같으면 %s 키를 누르자. 어디쯤인지, 발밑이 무엇인지, 몸이 어디를 향하는지, 손 닿는 곳에 무엇이 있는지 알려 준다. 지금 눌러 보자.",
+	"[소리 연습 4/4] 안내를 놓쳤으면 %s 키를 누르자. 방금 들은 안내를 다시 들려 준다. 빠르게 두 번 누르면 그 전 안내다. 지금 눌러서 방금 들은 지금 상황 안내를 다시 들어 보자.",
+]
+
+
+func _voice_tut_start() -> void:
+	voice_tut_step = 0
+	voice_turned = 0.0
+	voice_last_yaw = player.rotation.y
+	_voice_tut_prompt(true)
+
+
+func _voice_tut_prompt(interrupt: bool) -> void:
+	var t: String = VOICE_TUT_PROMPTS[voice_tut_step]
+	match voice_tut_step:
+		0: t = t % [_k("turn_left"), _k("turn_right")]
+		2: t = t % _k("status_voice")
+		3: t = t % _k("repeat_voice")
+	# 4단계 안내는 기록하지 않는다 — 다시 듣기로 바로 앞의 ‘지금 상황’을 듣게
+	repeating = voice_tut_step == 3
+	_notify(t, 9999.0, false, false)
+	repeating = false
+	A11y.say(_listen_line(t), interrupt)
+
+
+func _voice_tut_next(interrupt: bool) -> void:
+	_play_sound(sound_ding, player.global_position + Vector3(0, 1.6, -0.5), -16)
+	voice_tut_step += 1
+	if voice_tut_step == 1:
+		voice_turned = 0.0
+		player.rotation.y = -PI / 2.0      # 오른쪽 벽을 보게 돌려 둔다
+		turn_sector = 999
+		paving_aligned = false
+	if voice_tut_step >= VOICE_TUT_PROMPTS.size():
+		_voice_tut_end("소리 연습 끝! 이제 걷는 연습이다. ", interrupt)
+		return
+	_voice_tut_prompt(interrupt)
+
+
+func _voice_tut_end(lead: String, interrupt: bool) -> void:
+	voice_tut_step = -1
+	tut_walked = 0.0
+	tut_touched_paving = false
+	var t: String = TUT_PROMPTS[0] % _k("forward")
+	_notify(lead + t, 9999.0, false, false)
+	A11y.say(_listen_line(lead + t), interrupt)
+
+
+func _voice_tut_event(what: String) -> void:
+	if voice_tut_step < 0 or not tutorial_active:
+		return
+	match voice_tut_step:
+		1:
+			if what == "align" and voice_turned > -2000.0:
+				var f := -player.global_transform.basis.z
+				if f.z < 0.0:
+					voice_turned = -3000.0   # 한 번만
+					_notify("띠링 — 앞쪽이다. 점자블록은 이 방향으로 이어진다.", 4, false, false)
+					A11y.say("띠링, 앞쪽이다. 점자블록은 이 방향으로 이어진다.", true)
+					get_tree().create_timer(3.5).timeout.connect(func():
+						if voice_tut_step == 1:
+							_voice_tut_next(false))
+				else:
+					_notify("띠링 — 점자블록 방향이지만 여기는 뒤쪽, 집 현관 쪽이다. 띠링은 앞뒤 두 방향에서 난다. 반대로 돌아 보자.", 6, false, false)
+					A11y.say("띠링. 점자블록 방향이지만 여기는 뒤쪽, 집 현관 쪽이다. 띠링은 앞뒤 두 방향에서 난다. 반대로 돌아 보자.", true)
+		2:
+			if what == "status":
+				_voice_tut_next(false)   # 지금 상황 안내를 끊지 않고 뒤에 잇는다
+		3:
+			if what == "repeat":
+				_voice_tut_next(false)
+
+
+## 소리 연습 진행 확인 (_tutorial_process에서)
+func _voice_tut_process() -> void:
+	if not A11y.enabled():
+		# 음성 모드를 끄면 소리 연습은 할 수 없다 → 걷는 연습으로
+		_voice_tut_end("음성 모드가 꺼져 소리 연습을 마친다. ", true)
+		return
+	if voice_tut_step == 0:
+		var yaw := player.rotation.y
+		voice_turned += absf(angle_difference(voice_last_yaw, yaw))
+		voice_last_yaw = yaw
+		if voice_turned >= TAU * 0.97:
+			voice_turned = -1000.0
+			_notify("한 바퀴를 돌았다.", 3, false, false)
+			A11y.say("한 바퀴를 돌았다.", true)
+			get_tree().create_timer(1.6).timeout.connect(func():
+				if voice_tut_step == 0:
+					_voice_tut_next(false))
 
 
 const TUT_PROMPTS := [
 	"[연습 1/5] 아파트 1층 복도. 현관을 나서기 전에 지팡이 감각을 익히자.\n%s로 걸어 보자. 걸으면 지팡이가 걸음에 맞춰 좌우를 번갈아 짚는다.",
-	"[연습 2/5] 발밑의 노란 점자블록을 따라가자. 지팡이 끝이 줄무늬를 스치면 ‘드르륵’ 소리가 난다.\n꺾이는 곳의 오돌토돌한 점형블록에서 방향을 바꾸자.",
+	"[연습 2/5] 발밑의 노란 점자블록을 따라가자. 지팡이 끝이 줄무늬를 스치면 ‘드르륵’ 소리가 난다.\n꺾이는 곳의 오돌토돌한 점형블록(‘드득’ 낮은 소리)에서 마우스나 ←/→ 키로 방향을 바꾸자.",
 	"[연습 3/5] 경비 아저씨가 “복도 중간에 배관이 낮게 내려와 있어요, 머리 조심하세요” 하셨다.\n머리 높이는 지팡이로 알 수 없다. %s를 누른 채 몸을 낮춰 지나가자.",
 	"[연습 4/5] 휴대폰 보행 안내를 들어 보자. %s를 누르면 목적지까지의 거리와 방향을 알려 준다.",
 	"[연습 5/5] 공동현관이다. 문 오른쪽 벽의 열림 버튼을 손으로 더듬어 누르자. (%s)",
@@ -2475,6 +2894,9 @@ func _tut_advance(to_step: int) -> void:
 
 
 func _tutorial_process() -> void:
+	if voice_tut_step >= 0:
+		_voice_tut_process()
+		return
 	var p := player.global_position
 	match tut_step:
 		0:
@@ -2569,7 +2991,7 @@ func _wait(t: float) -> void:
 
 
 func _helper_say(line: String, duration: float) -> void:
-	_notify("지나가던 사람: “%s”" % line, duration)
+	_notify("지나가던 사람: “%s”" % line, duration, false, false)
 	_speak(line)
 	await _wait(duration)
 
@@ -2661,8 +3083,8 @@ func _ask_help() -> bool:
 	if help_choice == null:
 		help_choice = HBoxContainer.new()
 		help_choice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-		help_choice.offset_top = -200
-		help_choice.offset_bottom = -146
+		help_choice.offset_top = -252
+		help_choice.offset_bottom = -198
 		help_choice.offset_left = -280
 		help_choice.offset_right = 280
 		help_choice.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2679,6 +3101,7 @@ func _ask_help() -> bool:
 	help_choice.visible = not paused
 	_notify("지나가던 사람: “도와드릴까요?”\n어떻게 대답할까?  (1: 네, 부탁해요 · 2: 괜찮아요)", 9999.0)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	help_choice.get_child(0).call_deferred("grab_focus")
 	var answer: bool = await help_answered
 	return answer
 

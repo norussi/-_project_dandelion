@@ -86,6 +86,7 @@ func _build() -> void:
 	close.pressed.connect(close_menu)
 	foot.add_child(close)
 	close.call_deferred("grab_focus")
+	A11y.announce("설정 화면. 탭 키로 항목을 옮기고, 엔터나 스페이스로 바꿉니다. 슬라이더는 좌우 화살표로 조절합니다. 위쪽 탭 목록에서 좌우 화살표로 조작, 키 설정, 소리, 화면 탭을 바꿉니다.")
 
 
 # ---------------------------------------------------------------- 탭 만들기
@@ -124,6 +125,9 @@ func _row(parent: Control, label: String, control: Control, hint := "") -> void:
 		left.add_child(h)
 	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(control)
+	# 음성 모드에서 포커스가 오면 읽을 이름 (설명이 있으면 함께)
+	if not control.has_meta("a11y_name"):
+		control.set_meta("a11y_name", label + (". " + hint if hint != "" else ""))
 
 
 func _slider(parent: Control, key: String, label: String, lo: float, hi: float, step: float, fmt: Callable, hint := "") -> void:
@@ -146,6 +150,8 @@ func _slider(parent: Control, key: String, label: String, lo: float, hi: float, 
 			Settings.set_value(key, val))
 	box.add_child(s)
 	box.add_child(v)
+	s.set_meta("a11y_name", label + (". " + hint if hint != "" else ""))
+	s.set_meta("a11y_fmt", fmt)
 	_sliders[key] = [s, v, fmt]
 	_row(parent, label, box, hint)
 
@@ -250,6 +256,7 @@ func _show_key_stage(stage: String) -> void:
 		b.pressed.connect(_start_listen.bind(action))
 		key_buttons[action] = b
 		var label := Settings.action_label(action, stage)
+		b.set_meta("a11y", "%s, %s 키, 엔터를 누른 뒤 새 키를 누르면 바뀝니다" % [label, b.text])
 		if Settings.is_shared_action(action):
 			label += "   · 공통"
 		_row(key_list, label, b)
@@ -277,6 +284,8 @@ func _build_sound_tab() -> void:
 	_slider(p, "master_volume", "전체 음량", 0.0, 100.0, 1.0, func(v): return "%d%%" % int(v),
 		"발소리, 안내음, 경보음 등 게임 소리 전체입니다.")
 	_section(p, "시각장애 보행")
+	_check(p, "voice_mode", "시각장애인용 음성 모드",
+		"화면의 안내와 메뉴를 모두 음성으로 읽고, 키보드만으로 플레이할 수 있게 합니다. 어디서든 F1로 켜고 끌 수 있습니다.")
 	_check(p, "tts_enabled", "음성 안내 읽어 주기", "휴대폰 안내, 음향신호기, 엘리베이터 안내를 컴퓨터 음성으로 읽습니다. 자막은 항상 나옵니다.")
 	_slider(p, "tts_volume", "음성 안내 음량", 0.0, 100.0, 1.0, func(v): return "%d%%" % int(v))
 	_slider(p, "tts_rate", "음성 안내 속도", 0.5, 2.0, 0.05, func(v): return "×%.2f" % v)

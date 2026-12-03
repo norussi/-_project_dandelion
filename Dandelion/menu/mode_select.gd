@@ -132,6 +132,10 @@ func _card(stage: Dictionary) -> Control:
 	b.custom_minimum_size.y = 50
 	if ok:
 		b.text = "시작하기"
+		var spoken := "%s 시작하기. %s. %s" % [stage["title"], stage["subtitle"], stage["description"]]
+		if stage["id"] != "visual_walk":
+			spoken += " 이 체험은 화면을 보며 진행해서, 음성 모드에서도 게임 속 안내는 읽어 주지 않습니다."
+		b.set_meta("a11y", spoken)
 		var id: String = stage["id"]
 		b.pressed.connect(func(): stage_chosen.emit(id))
 		if first_button == null:
@@ -146,6 +150,7 @@ func _card(stage: Dictionary) -> Control:
 
 func focus_first() -> void:
 	if first_button:
+		A11y.announce("체험 고르기. 좌우 화살표로 체험을 고르고 엔터로 시작합니다. 돌아가려면 Esc.")
 		first_button.grab_focus()
 
 

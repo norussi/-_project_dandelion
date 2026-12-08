@@ -101,6 +101,10 @@ var pitch := -0.55
 var message_ttl := 0.0
 var status: Label
 var message: Label
+var sub_box: PanelContainer      # 자막 바탕 (v0.4.6: 어두운 반투명 상자)
+var speaker_label: Label         # 말하는 사람 (지나가던 사람, 휴대폰 음성 안내 …)
+var message_low := false         # 지금 자막이 지팡이 접촉 같은 가벼운 안내인지
+var _shown_text := ""
 var aim: Label
 var panel: PanelContainer
 var title: Label
@@ -820,7 +824,9 @@ func _build_ui() -> void:
 	hud.add_child(fade)
 	status = Label.new()
 	status.position = Vector2(28,22)
-	status.add_theme_color_override("font_color", Color(0.45,0.45,0.45))
+	status.add_theme_color_override("font_color", Color(0.72,0.72,0.72))
+	status.add_theme_color_override("font_outline_color", Color(0,0,0))
+	status.add_theme_constant_override("outline_size", 4)
 	status.add_theme_font_size_override("font_size", Settings.font_size(16))
 	hud.add_child(status)
 	aim = Label.new()
@@ -832,16 +838,48 @@ func _build_ui() -> void:
 	aim.size = Vector2(20,30)
 	aim.visible = false
 	hud.add_child(aim)
+	# 자막: 화면 아래 가운데의 어두운 반투명 상자. 밝은 다시보기 화면이나 윤곽선 위에서도 읽히게
+	# 글자를 키우고 테두리를 두르며, 말하는 사람은 따로 위에 작게 표시한다.
+	sub_box = PanelContainer.new()
+	sub_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	sub_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	sub_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	sub_box.offset_left = -480
+	sub_box.offset_right = 480
+	sub_box.offset_bottom = -30
+	sub_box.offset_top = -30
+	sub_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sub_style := StyleBoxFlat.new()
+	sub_style.bg_color = Color(0.0, 0.0, 0.0, 0.82)
+	sub_style.set_corner_radius_all(12)
+	sub_style.content_margin_left = 26
+	sub_style.content_margin_right = 26
+	sub_style.content_margin_top = 12
+	sub_style.content_margin_bottom = 14
+	sub_box.add_theme_stylebox_override("panel", sub_style)
+	sub_box.visible = false
+	hud.add_child(sub_box)
+	var sub_col := VBoxContainer.new()
+	sub_col.add_theme_constant_override("separation", 2)
+	sub_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sub_box.add_child(sub_col)
+	speaker_label = Label.new()
+	speaker_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	speaker_label.add_theme_font_size_override("font_size", Settings.font_size(15))
+	speaker_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.38))
+	speaker_label.visible = false
+	sub_col.add_child(speaker_label)
 	message = Label.new()
-	message.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	message.offset_top = -130
-	message.offset_bottom = -24
-	message.offset_left = 30
-	message.offset_right = -30
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hud.add_child(message)
+	message.custom_minimum_size.x = 860
+	message.add_theme_font_size_override("font_size", Settings.font_size(21))
+	message.add_theme_color_override("font_color", Color(0.97, 0.97, 0.95))
+	message.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	message.add_theme_constant_override("outline_size", 5)
+	message.add_theme_constant_override("line_spacing", 4)
+	sub_col.add_child(message)
 	touch_view = Control.new()
 	touch_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	touch_view.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1097,7 +1135,10 @@ func _physics_process(delta: float) -> void:
 	edge_material.set_shader_parameter("clock", clock)
 	message_ttl -= delta
 	if message_ttl <= 0:
-		message.text = ""
+		if tutorial_active and not tut_exit_open and message.text != "":
+			_tut_prompt()   # 연습 중에 잠깐 뜬 안내가 사라지면 지금 할 일을 다시 띄운다
+		else:
+			message.text = ""
 
 	_update_crouch(delta)
 	var input := Input.get_vector("left", "right", "forward", "back")
@@ -1446,11 +1487,11 @@ func _paving_feedback(surface: String) -> void:
 			_notify("지팡이 끝에 길게 솟은 줄무늬가 느껴진다. 점자블록이다. 이 줄을 따라가면 된다.", 6)
 		elif surface == "warning":
 			if p.z < -45.5 and p.z > -47.5:
-				_notify("오돌토돌한 점형블록 — 여기서 길이 끝난다. 앞은 차도다.", 4)
+				_notify("오돌토돌한 점형블록 — 여기서 길이 끝난다. 앞은 차도다.", 4, true)
 			elif p.z < -73.0:
-				_notify("점형블록 — 엘리베이터 앞이다. 문 오른쪽 벽에 호출 버튼이 있다.", 4)
+				_notify("점형블록 — 엘리베이터 앞이다. 문 오른쪽 벽에 호출 버튼이 있다.", 4, true)
 			else:
-				_notify("오돌토돌한 점형블록 — 방향이 바뀌거나 무언가 앞에 있다는 표시다.", 4)
+				_notify("오돌토돌한 점형블록 — 방향이 바뀌거나 무언가 앞에 있다는 표시다.", 4, true)
 		was_on_paving = true
 		return
 	if was_on_paving:
@@ -1461,7 +1502,7 @@ func _paving_feedback(surface: String) -> void:
 				paving_lost_msg = true
 				_notify("점자블록이 갑자기 끊겼다. 공사하면서 뜯어낸 것 같다.\n여기서부터는 어디로 가야 하지?", 7)
 			elif p.z > -46.0:
-				_notify("점자블록을 놓쳤다. 좌우를 짚으며 다시 찾아보자.", 3.5)
+				_notify("점자블록을 놓쳤다. 좌우를 짚으며 다시 찾아보자.", 3.5, true)
 
 func _describe_contact(label: String, prefix: String) -> void:
 	var last: float = last_label_time.get(label, -100.0)
@@ -1496,7 +1537,7 @@ func _describe_contact(label: String, prefix: String) -> void:
 		"tut_door": "유리문 — 공동현관이다. 오른쪽 벽에 열림 버튼이 있다. (%s)" % _k("interact"),
 	}
 	if texts.has(label):
-		_notify(prefix + str(texts[label]), 4.5)
+		_notify(prefix + str(texts[label]), 4.5, prefix == "")
 	elif prefix != "":
 		_notify(prefix + "무언가 단단한 것.", 2.5)
 
@@ -1989,6 +2030,7 @@ func _on_touch_input(event: InputEvent) -> void:
 		_press_touch()
 
 func _process(delta: float) -> void:
+	_sync_subtitle()
 	if touch_open:
 		touch_dwell += delta
 		touch_view.queue_redraw()
@@ -2073,7 +2115,7 @@ func _reroll_gps() -> void:
 	gps_error = Vector2(cos(angle), sin(angle)) * randf_range(3.0, 9.0)
 
 func _phone_guide() -> void:
-	if gps_cooldown > 0:
+	if gps_cooldown > 0 and not (tutorial_active and tut_step == 3):
 		return
 	gps_cooldown = 3.0
 	if tutorial_active:
@@ -2108,9 +2150,32 @@ func _speak(line: String) -> void:
 func _find_tts_voice() -> void:
 	tts_voice = Settings.tts_voice
 
-func _notify(text: String, duration: float) -> void:
-	message.text = text
+## 자막을 띄운다. low: 지팡이 접촉처럼 가벼운 안내 — 더 중요한 안내가 떠 있으면 덮지 않는다.
+func _notify(text: String, duration: float, low := false) -> void:
+	if low and not message_low and message_ttl > 1.2 and message.text != "":
+		return
+	message_low = low
+	var body_text := text
+	speaker_label.visible = false
+	for pre in [["지나가던 사람: ", "지나가던 사람"], ["나: ", "나"], ["휴대폰 음성 안내: ", "휴대폰 음성 안내"], ["(음성 안내) ", "음성 안내"]]:
+		if text.begins_with(pre[0]):
+			speaker_label.text = pre[1]
+			speaker_label.visible = true
+			body_text = text.substr(str(pre[0]).length())
+			break
+	message.text = body_text
 	message_ttl = duration
+
+
+func _sync_subtitle() -> void:
+	var show := message.visible and message.text != ""
+	if not show:
+		speaker_label.visible = false
+	sub_box.visible = show
+	if show and message.text != _shown_text:
+		sub_box.modulate.a = 0.0
+		create_tween().tween_property(sub_box, "modulate:a", 1.0, 0.15)
+	_shown_text = message.text if show else ""
 
 func _finish() -> void:
 	if finished:
@@ -2495,7 +2560,8 @@ func _tut_press_door() -> void:
 	if tut_exit_open:
 		return
 	if tut_step < 4:
-		_notify("열림 버튼이다. 먼저 앞의 연습을 마쳐 보자. (일시정지 화면에서 ‘연습 건너뛰기’도 할 수 있다)", 4)
+		var left := "휴대폰 안내(%s)를 먼저 들어 보자." % _k("phone") if tut_step == 3 else "먼저 앞의 연습(%d/5)을 마쳐 보자." % (tut_step + 1)
+		_notify("열림 버튼이다. %s (일시정지 화면에서 ‘연습 건너뛰기’도 할 수 있다)" % left, 4)
 		return
 	tut_exit_open = true
 	_play_sound(sound_click, Vector3(TUT_X + 1.97, 1.1, -15.6), -6)
@@ -2661,8 +2727,8 @@ func _ask_help() -> bool:
 	if help_choice == null:
 		help_choice = HBoxContainer.new()
 		help_choice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-		help_choice.offset_top = -200
-		help_choice.offset_bottom = -146
+		help_choice.offset_top = -252
+		help_choice.offset_bottom = -198
 		help_choice.offset_left = -280
 		help_choice.offset_right = 280
 		help_choice.alignment = BoxContainer.ALIGNMENT_CENTER

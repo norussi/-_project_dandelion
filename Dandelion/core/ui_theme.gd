@@ -10,16 +10,36 @@ const INK := Color("1e1a16")
 const MUTED := Color("6f6253")
 
 
-static func font() -> SystemFont:
+## 글꼴: Pretendard (SIL OFL 1.1, fonts/Pretendard-OFL.txt). 없는 글자는 시스템 한글 글꼴로.
+static var _regular: Font
+static var _bold: Font
+
+
+static func _fallback() -> SystemFont:
 	var f := SystemFont.new()
 	f.font_names = PackedStringArray(["Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "sans-serif"])
 	return f
 
 
-static func bold_font() -> SystemFont:
-	var f := font()
-	f.font_weight = 700
+static func _load(path: String) -> Font:
+	var f: FontFile = load(path)
+	if f == null:
+		return _fallback()
+	f = f.duplicate()
+	f.fallbacks = [_fallback()]
 	return f
+
+
+static func font() -> Font:
+	if _regular == null:
+		_regular = _load("res://fonts/Pretendard-Medium.otf")
+	return _regular
+
+
+static func bold_font() -> Font:
+	if _bold == null:
+		_bold = _load("res://fonts/Pretendard-Bold.otf")
+	return _bold
 
 
 static func _box(bg: Color, border: Color, width := 0, radius := 14, pad_h := 22, pad_v := 12) -> StyleBoxFlat:

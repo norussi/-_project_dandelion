@@ -5,7 +5,7 @@ extends Node
 
 const MAIN_MENU := "res://menu/main_menu.tscn"
 const GITHUB_URL := "https://github.com/norussi/-_project_dandelion"
-const VERSION := "0.4.6"
+const VERSION := "0.4.7"
 
 const STAGES := [
 	{
@@ -35,6 +35,7 @@ var return_to_mode_select := false
 ## 시각장애 보행: 엔딩 후 '다시보기'로 다시 시작했는지 (화면 보기 토글을 쓸 수 있다).
 ## 다시 시작(R)해도 유지되고, 메뉴에서 체험을 새로 고르면 꺼진다.
 var visual_walk_replay := false
+var visual_walk_story_seen := false   # 이번 실행에서 시각장애 보행 프롤로그를 봤는지 (v0.4.7)
 
 
 func start_stage(id: String) -> void:

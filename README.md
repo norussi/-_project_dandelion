@@ -12,14 +12,16 @@
 
 | 체험 | 내용 | 상태 |
 |---|---|---|
-| 시각장애 보행 | 흰 지팡이와 소리에 의지해 공사 중인 골목, 신호등 없는 찻길, 큰길 횡단보도, 병원 엘리베이터를 지나 503호까지 걸어가기 | v0.4.6 |
+| 시각장애 보행 | 흰 지팡이와 소리에 의지해 공사 중인 골목, 신호등 없는 찻길, 큰길 횡단보도, 병원 엘리베이터를 지나 503호까지 걸어가기 | v0.4.7 |
 | 화재 대피 | 연기로 가득 찬 학교에서 자세를 낮추고 코와 입을 막은 채 유도등을 따라 내려가고, 불길로 막힌 출구 대신 4층 완강기로 탈출하기 | v0.4.5 |
 
 ### 시각장애 보행
 
 화면은 거의 검은색입니다. 지팡이로 짚은 곳과, 두드린 소리가 넓은 벽에 부딪혀 돌아오는 희미한 울림만 잠시 윤곽으로 드러납니다.
 
-- **연습 구간**: 집 앞 아파트 복도에서 점자블록 따라가기, 웅크리기, 휴대폰 안내, 버튼 누르기를 먼저 익힙니다. (건너뛸 수 있음)
+밤 11시 47분, 병원에서 아버지가 깨어나셨다는 전화를 받고 병원 5층 503호까지 걸어갑니다. 이야기는 NPC 대화창으로 한 줄씩 진행되고, 길은 다섯 장(① 공사 중인 골목 → ② 신호등 없는 찻길 → ③ 큰길 횡단보도 → ④ 병원 → ⑤ 5층 503호)으로 나뉘며 화면 위 가운데의 목표 띠에 지금 할 일이 늘 보입니다. 처음에는 집 앞 복도에서 튜토리얼을 먼저 합니다. 휴대폰 길안내는 “약 10미터 직진 후 우회전입니다”처럼 다음 할 일을 알려 줍니다. 발소리, 차 엔진, 공사장 발전기, 병원 유리문, 엘리베이터 같은 소리는 녹음된 소리를 씁니다.
+
+- **튜토리얼**: 집 앞 아파트 복도에서 경비 아저씨의 안내로 걷기, 점자블록 따라가기, 웅크리기, 휴대폰 길안내, 버튼 누르기를 먼저 익힙니다. 처음에는 반드시 하고, 한 번 마친 뒤에는 건너뛸 수 있습니다.
 - **흰 지팡이**: 걸으면 걸음에 맞춰 지팡이가 좌우를 번갈아 짚고(이점 촉타법), 마우스로 겨눈 곳을 지팡이 길이(1.2m) 안에서 직접 짚어 확인할 수도 있습니다.
 - **웅크리기**: 지팡이로 알 수 없는 머리 높이의 간판과 파이프는 몸을 낮춰 피합니다.
 - **길 위의 불편**: 점자블록 위 전동 킥보드와 가게 진열대, 인도 위 불법 주차 차량, 지팡이가 넘어가 버리는 낮은 볼라드, 머리 높이의 간판과 공사 파이프, 공사로 뜯겨 나간 점자블록, 공사 발전기 소음, 오차가 큰 휴대폰 위치 안내
@@ -178,3 +180,5 @@ main으로 가는 PR에서는 3개 플랫폼 빌드만 해 보고, 결과 파일
 [MIT License](LICENSE)
 
 시작 화면과 메인 메뉴의 Godot 로고는 Andrea Calabró가 만든 것으로 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)을 따릅니다 (출처: [`Dandelion/menu/godot/ATTRIBUTION.md`](Dandelion/menu/godot/ATTRIBUTION.md)).
+
+시각장애 보행의 녹음된 소리는 "Oculus Audio Pack 01" by Oculus VR, LLC ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))와 [wyzowl/sfx-kit](https://github.com/wyzowl/sfx-kit) (CC0 1.0)에서 가져와 변환했습니다 (출처: [`Dandelion/sounds/visual_walk/CREDITS.md`](Dandelion/sounds/visual_walk/CREDITS.md)). 인물과 안내 목소리는 Supertone의 [Supertonic 3](https://huggingface.co/Supertone/supertonic-3)(BigScience OpenRAIL-M)로 만든 합성 음성입니다 ([`Dandelion/sounds/voices/CREDITS.md`](Dandelion/sounds/voices/CREDITS.md)). 글꼴 [Pretendard](https://github.com/orioncactus/pretendard)는 SIL Open Font License 1.1을 따릅니다 ([`Dandelion/fonts/Pretendard-OFL.txt`](Dandelion/fonts/Pretendard-OFL.txt)).

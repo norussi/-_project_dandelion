@@ -1,0 +1,717 @@
+[
+{
+"role": "announce",
+"text": "1층입니다. 문이 열립니다.",
+"key": "1e6b24fef9c68d3134e1a4ec1fe402e4"
+},
+{
+"role": "announce",
+"text": "2층입니다. 문이 열립니다.",
+"key": "bde363872c9943d48f1e2845ff0622e3"
+},
+{
+"role": "announce",
+"text": "3층입니다. 문이 열립니다.",
+"key": "23b39ccd7a4bad1322190701a24c47ef"
+},
+{
+"role": "announce",
+"text": "4층입니다. 문이 열립니다.",
+"key": "3863e4dee0de4cb576d62f5300a65b6c"
+},
+{
+"role": "announce",
+"text": "5층입니다. 문이 열립니다.",
+"key": "3d5f5adf33c3c409bae415e7c0d47c9c"
+},
+{
+"role": "announce",
+"text": "내려갑니다.",
+"key": "cab156cc9ca61c2f4e9a0f789ceed9fc"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 건너가십시오.",
+"key": "18c296951b73be9395d0bbc5361b5333"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 0초. 건너가십시오.",
+"key": "4c91cd516ab1858a808660311ee99930"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 10초. 건너가십시오.",
+"key": "9861d66e8d32b6f7f1abfd8480ace9fc"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 11초. 건너가십시오.",
+"key": "81eb7397a6d58aa8f07f643208ae51f9"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 12초. 건너가십시오.",
+"key": "bc1f6b759585f33d540cf9f58b4dfa38"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 13초. 건너가십시오.",
+"key": "9fc3f07ec66705505328a3bd9c640f62"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 14초. 건너가십시오.",
+"key": "093435c279d62dfa43ed2197c4e8ada4"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 15초. 건너가십시오.",
+"key": "53e3e75bc7641a4a2e5a9463c6377258"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 16초. 건너가십시오.",
+"key": "693d14a78e70b51c80b74d7f18c55565"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 17초. 건너가십시오.",
+"key": "eeab631fc8d4b50d99d86d2d8e4ab81f"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 18초. 건너가십시오.",
+"key": "e12139b0554a984e5684815633fcfe4b"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 19초. 건너가십시오.",
+"key": "ba475d7b5e91b60ea1d533b4b1f5d241"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 1초. 건너가십시오.",
+"key": "377a698f4fc9c53530313a22aa2d1786"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 20초. 건너가십시오.",
+"key": "770540d87dcace570c9ae93ddb51bc18"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 2초. 건너가십시오.",
+"key": "77903560e9bd78af2158a9b3b65fdd54"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 3초. 건너가십시오.",
+"key": "02335ffcde5df481f6eb8ee74ecfba80"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 4초. 건너가십시오.",
+"key": "e4074d9578f761c487848926a49ae747"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 5초. 건너가십시오.",
+"key": "486e8a9223344ba5ca07729013ff6f98"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 6초. 건너가십시오.",
+"key": "74866c428da86e5f34761c81c8449249"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 7초. 건너가십시오.",
+"key": "deb786adc6f1355a9ee63e505e5c818f"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 8초. 건너가십시오.",
+"key": "3fed581f4f750ab8ccbcfa07278c6384"
+},
+{
+"role": "announce",
+"text": "녹색 신호입니다. 남은 시간 9초. 건너가십시오.",
+"key": "95ff20cf91bdaade46e48d18765e65c4"
+},
+{
+"role": "announce",
+"text": "문이 닫힙니다.",
+"key": "bd67855984d61ff56c4a4e21b7bfceac"
+},
+{
+"role": "announce",
+"text": "문이 열립니다.",
+"key": "e3a34dbec1ace7e8b0b2606438ae503f"
+},
+{
+"role": "announce",
+"text": "빨간 신호입니다. 잠시 기다려 주십시오. 신호가 바뀌면 안내해 드리겠습니다.",
+"key": "418624946ca14d84b18511536a0087e8"
+},
+{
+"role": "announce",
+"text": "신호가 곧 바뀝니다.",
+"key": "c56591d9ca539fd5368931217d22ed89"
+},
+{
+"role": "announce",
+"text": "올라갑니다.",
+"key": "f4a9ec3d678b5609c9c7e28a15b6a2bc"
+},
+{
+"role": "elder",
+"text": "관리실입니다. 무슨 일이신가요? 괜찮으시면 원하는 층 버튼을 눌러 주세요.",
+"key": "6794704595caa204f859fb3fce9cb461"
+},
+{
+"role": "elder",
+"text": "그래. 고생했다.",
+"key": "59f159fedda53abd4987c9009cb95910"
+},
+{
+"role": "elder",
+"text": "들어오너라.",
+"key": "e679c803e6148d58bf384d09d7be4aea"
+},
+{
+"role": "elder",
+"text": "왔니? 이 밤에 혼자 어떻게 왔어.",
+"key": "76900164ea51a1d71e1d844bfd39482b"
+},
+{
+"role": "female",
+"text": "밤이라 길이 어두워요. 천천히, 조심해서 오세요.",
+"key": "dd13ccad64fe40af7324516b30929f2a"
+},
+{
+"role": "female",
+"text": "방금 깨어나셨어요. 5층 503호에서 계속 찾으세요.",
+"key": "ba316fb775ca990bc96c07e4e5d31315"
+},
+{
+"role": "female",
+"text": "여보세요, 민들레병원입니다. 아버님 보호자분 맞으시죠?",
+"key": "7d6c98ba232db06d861b3bf88ae49028"
+},
+{
+"role": "guard",
+"text": "앞에 배관이 낮아요! 머리 높이는 지팡이로 못 찾아요.",
+"key": "ba63ec6ce9b9515bb183057c952cab0a"
+},
+{
+"role": "guard",
+"text": "어이구, 이 밤에 어디 가요?",
+"key": "4ee0e56f045dce184479aaaf9ac5176d"
+},
+{
+"role": "guard",
+"text": "요 앞 골목이 공사 중인데,  나가기 전에 여기 복도에서 한번 연습하고 가요. 내가 봐 줄게.",
+"key": "df709ae0e6d8cbcae2b820a07fd3c57b"
+},
+{
+"role": "guard",
+"text": "잘하네! 조심해서 다녀와요.",
+"key": "7d644496166b1d222d2ea758ab7c10e6"
+},
+{
+"role": "male",
+"text": "그럼 제 팔꿈치를 잡으세요. 손등에 제 팔을 살짝 대 드릴게요. 제가 반 걸음 앞에서 천천히 걸을게요.",
+"key": "c0d26c8338397a31edfb6bf0b368a74e"
+},
+{
+"role": "male",
+"text": "네, 알겠어요. 혹시 필요하시면 불러 주세요. 조심히 가세요.",
+"key": "692b20dcbb747dfd5cd48ecb9f63dbb6"
+},
+{
+"role": "male",
+"text": "다 왔어요. 지금 발밑이 점자블록이에요. 저는 이제 가 볼게요. 조심히 가세요!",
+"key": "b187201415aa7707d768c12359c6830e"
+},
+{
+"role": "male",
+"text": "뒤쪽으로 돌아서 갈게요. 제가 먼저 돌 테니 팔만 따라오세요.",
+"key": "c1a6da7fb4ee0e442784d58082a71b28"
+},
+{
+"role": "male",
+"text": "앞에 낮은 턱 있어요. 발을 살짝 들어 주세요.",
+"key": "732c43f8bbebdb081c86dfe4c3708e99"
+},
+{
+"role": "male",
+"text": "앞이 신호등 없는 좁은 찻길이에요. 차 소리 들리는 동안은 기다렸다가 같이 건너요.",
+"key": "07117f657ac9aa8fea3f7056f66b3fdb"
+},
+{
+"role": "male",
+"text": "오른쪽에 차가 인도 위에 올라와 서 있어요. 왼쪽으로 비켜서 갈게요.",
+"key": "af34064c39dd5a36e72fa87f244896b3"
+},
+{
+"role": "male",
+"text": "오른쪽에 편의점이 있어요. 가게 앞에 진열대가 나와 있어서 살짝 돌아갈게요.",
+"key": "24ec5c8c15b4761f32f35181f7a5b0b5"
+},
+{
+"role": "male",
+"text": "오른쪽으로 조금 돌아서 갈게요.",
+"key": "7019c3258c0aa6f15fae6f5db283edd3"
+},
+{
+"role": "male",
+"text": "왼쪽에 공사 가림막이 있어요. 발전기 소리 나는 데가 공사 구간이에요.",
+"key": "43e42c1b98f0ae22e1296a49c9e453a5"
+},
+{
+"role": "male",
+"text": "왼쪽으로 조금 돌아서 갈게요.",
+"key": "e70921f5684cd317433c9221eb1f6de2"
+},
+{
+"role": "male",
+"text": "왼쪽은 건물 벽이에요. 골목 입구 쪽이에요.",
+"key": "d99d1865098f8b50fc1047bdabd3c0c4"
+},
+{
+"role": "male",
+"text": "이대로 앞으로 몇 걸음 갈게요.",
+"key": "aea9b10b366bdc8b67255adf0fef452d"
+},
+{
+"role": "male",
+"text": "이쯤 머리 높이에 공사 파이프가 튀어나와 있어요. 지나갈 때 말씀드릴게요.",
+"key": "04db742190d6f6e8800f829c76193b88"
+},
+{
+"role": "male",
+"text": "저기요, 혹시 길을 찾고 계세요? 도와드릴까요?",
+"key": "28f2cc8e9c428a5eeacd892743e59335"
+},
+{
+"role": "nav",
+"text": "10시 방향",
+"key": "ebf05fdeb77f75027ffde00c8127cc90"
+},
+{
+"role": "nav",
+"text": "10시 방향으로",
+"key": "9c4d43023d223b18fa9e7011af7b694a"
+},
+{
+"role": "nav",
+"text": "11시 방향",
+"key": "f1d696c00816d099deb15214496ba702"
+},
+{
+"role": "nav",
+"text": "11시 방향으로",
+"key": "eb64bda98cadb80d0756484db47fd250"
+},
+{
+"role": "nav",
+"text": "12시 방향",
+"key": "6abd742e96c2d4772da75501a066fcf8"
+},
+{
+"role": "nav",
+"text": "1시 방향",
+"key": "f3302282824f4e10ececeb3b8bb5b9d9"
+},
+{
+"role": "nav",
+"text": "1시 방향으로",
+"key": "0ae36faec10902aaab521527c08e41fe"
+},
+{
+"role": "nav",
+"text": "2시 방향",
+"key": "a222f6997c3b0baa2aa3ae97594c1867"
+},
+{
+"role": "nav",
+"text": "2시 방향으로",
+"key": "82cf71fc23a3b1a0f7f4e7e5cb4a8fba"
+},
+{
+"role": "nav",
+"text": "3시 방향",
+"key": "b3dad1a43e94627abdfb5469999f4b7b"
+},
+{
+"role": "nav",
+"text": "3시 방향으로",
+"key": "070fb290f6d615a8b1ec399509973f8d"
+},
+{
+"role": "nav",
+"text": "4시 방향",
+"key": "7eaa51c1546cb3fafec61ef01c9dfcc3"
+},
+{
+"role": "nav",
+"text": "4시 방향으로",
+"key": "c5053fd520439e0b6862b2c15faea289"
+},
+{
+"role": "nav",
+"text": "5시 방향",
+"key": "0420739489b43bf2f589aa6c42aa7c05"
+},
+{
+"role": "nav",
+"text": "5시 방향으로",
+"key": "41203a22a980a9e0b43b1f58eaee17a3"
+},
+{
+"role": "nav",
+"text": "6시 방향",
+"key": "33b7eed729dcb821408cbe69e00ac180"
+},
+{
+"role": "nav",
+"text": "6시 방향으로",
+"key": "ae19a434100428e204242895ce86f7d5"
+},
+{
+"role": "nav",
+"text": "7시 방향",
+"key": "3063838a376fcdab2c8862d59c5ec74e"
+},
+{
+"role": "nav",
+"text": "7시 방향으로",
+"key": "d99ee64264a95f6bd3da6a01ad663844"
+},
+{
+"role": "nav",
+"text": "8시 방향",
+"key": "979bd918186a70feb5dff89d7e0beef8"
+},
+{
+"role": "nav",
+"text": "8시 방향으로",
+"key": "d34fdcd48053810cccf9015cc386320e"
+},
+{
+"role": "nav",
+"text": "9시 방향",
+"key": "78cdd6c4c0205f9f1c88e8cbc4932057"
+},
+{
+"role": "nav",
+"text": "9시 방향으로",
+"key": "1c9829d30caafa76b183f8eea2f8ca93"
+},
+{
+"role": "nav",
+"text": "경로를 벗어났습니다.",
+"key": "2405e42d61aabfe9e7dfb92134fbff49"
+},
+{
+"role": "nav",
+"text": "공동현관입니다.",
+"key": "5cf2aa4dbdf30f3d8e20301f2fcfe09b"
+},
+{
+"role": "nav",
+"text": "목적지인 민들레병원 입구입니다.",
+"key": "0f0ee7af2601e952b26dd4a5266db118"
+},
+{
+"role": "nav",
+"text": "신호등 없는 찻길입니다. 차 소리를 확인하고 건너세요.",
+"key": "96df776938534138eb7ca8ce52ddb34c"
+},
+{
+"role": "nav",
+"text": "실내에서는 길안내를 할 수 없습니다.",
+"key": "95746027d15080122cf47fb52fbdeecd"
+},
+{
+"role": "nav",
+"text": "약 10미터 직진 후",
+"key": "4e3dc70cbcdea8f039599a2590fb23c5"
+},
+{
+"role": "nav",
+"text": "약 10미터에 경로가 있습니다.",
+"key": "b8ebca5326b8637f329187d709bd9d7e"
+},
+{
+"role": "nav",
+"text": "약 11미터에 경로가 있습니다.",
+"key": "e5f455b0906a65272051c80482046fe3"
+},
+{
+"role": "nav",
+"text": "약 12미터에 경로가 있습니다.",
+"key": "1d71b4402e5eb7295ab901ae64085146"
+},
+{
+"role": "nav",
+"text": "약 13미터에 경로가 있습니다.",
+"key": "282a887c4f547df941e4de52bca92a31"
+},
+{
+"role": "nav",
+"text": "약 14미터에 경로가 있습니다.",
+"key": "5b9d71d8ac7df8509796efb27b19ca1f"
+},
+{
+"role": "nav",
+"text": "약 15미터 직진 후",
+"key": "1ea3a3ffb97d82dc86706bb9c478701d"
+},
+{
+"role": "nav",
+"text": "약 15미터에 경로가 있습니다.",
+"key": "d301cd1096d89ac75fa4136e983386c2"
+},
+{
+"role": "nav",
+"text": "약 16미터에 경로가 있습니다.",
+"key": "d91ab7969fbb6c64de6f5868b327e786"
+},
+{
+"role": "nav",
+"text": "약 17미터에 경로가 있습니다.",
+"key": "9ed22978450e2ad018136de755abc796"
+},
+{
+"role": "nav",
+"text": "약 18미터에 경로가 있습니다.",
+"key": "942d112383dd3e169f410693cf3aef9e"
+},
+{
+"role": "nav",
+"text": "약 19미터에 경로가 있습니다.",
+"key": "bc90dc5e0cf7025f9239df617b74ee18"
+},
+{
+"role": "nav",
+"text": "약 1미터에 경로가 있습니다.",
+"key": "f039c383a99e7f252569eddae50eb1d3"
+},
+{
+"role": "nav",
+"text": "약 20미터 직진 후",
+"key": "ca9a6b3a0f3a961cbf39df32579511a3"
+},
+{
+"role": "nav",
+"text": "약 20미터에 경로가 있습니다.",
+"key": "b47ec652f5d679b4d84c982fbe64ad0d"
+},
+{
+"role": "nav",
+"text": "약 21미터에 경로가 있습니다.",
+"key": "15cf3eb946cd3bc411f3547562582bdf"
+},
+{
+"role": "nav",
+"text": "약 22미터에 경로가 있습니다.",
+"key": "8b64af3ce609e515a443cfcd64a80218"
+},
+{
+"role": "nav",
+"text": "약 23미터에 경로가 있습니다.",
+"key": "5ceea74195e5d2c76fa3b917370c3248"
+},
+{
+"role": "nav",
+"text": "약 24미터에 경로가 있습니다.",
+"key": "117fb4ac1c91e06c2998002677b49c97"
+},
+{
+"role": "nav",
+"text": "약 25미터 직진 후",
+"key": "e4a98d4b15ec4a7b94848e25f08099cf"
+},
+{
+"role": "nav",
+"text": "약 25미터에 경로가 있습니다.",
+"key": "7be3854e921503b2a5cf424034810d3f"
+},
+{
+"role": "nav",
+"text": "약 26미터에 경로가 있습니다.",
+"key": "d94bc3356e4cc7c0e15098aa2ccc4558"
+},
+{
+"role": "nav",
+"text": "약 27미터에 경로가 있습니다.",
+"key": "88653cadae335ce73772bbd07bc58609"
+},
+{
+"role": "nav",
+"text": "약 28미터에 경로가 있습니다.",
+"key": "5f4e91bae5cecd2bf19dc398b8b5773a"
+},
+{
+"role": "nav",
+"text": "약 29미터에 경로가 있습니다.",
+"key": "3e6d121ba5db9584b5ce4ab5cb518c7d"
+},
+{
+"role": "nav",
+"text": "약 2미터에 경로가 있습니다.",
+"key": "3a14bb54796aa7b6347822a45b3bc5f5"
+},
+{
+"role": "nav",
+"text": "약 30미터 직진 후",
+"key": "202c4b7aa50795bfdb5a91a809c3a91c"
+},
+{
+"role": "nav",
+"text": "약 30미터에 경로가 있습니다.",
+"key": "7126248386725787463a2cb5425ab22f"
+},
+{
+"role": "nav",
+"text": "약 35미터 직진 후",
+"key": "7b0f6497c056c15fa2e5ade55c20b324"
+},
+{
+"role": "nav",
+"text": "약 3미터 직진 후",
+"key": "aa5b959c99974cdb1d6d222e9bd1b3f0"
+},
+{
+"role": "nav",
+"text": "약 3미터에 경로가 있습니다.",
+"key": "a38d6971bd3b8dc57badf6d4f5034010"
+},
+{
+"role": "nav",
+"text": "약 40미터 직진 후",
+"key": "8919407e2e1d498e01842bc9420360af"
+},
+{
+"role": "nav",
+"text": "약 45미터 직진 후",
+"key": "79c60b0907fe661c5ea5a904c8796116"
+},
+{
+"role": "nav",
+"text": "약 4미터 직진 후",
+"key": "27ca39579b2425daf14c2e3c9182696a"
+},
+{
+"role": "nav",
+"text": "약 4미터에 경로가 있습니다.",
+"key": "87f96dcbed48a4933af193f9b23a16d1"
+},
+{
+"role": "nav",
+"text": "약 50미터 직진 후",
+"key": "b16c4ef2b84deb232de5f11df2daf164"
+},
+{
+"role": "nav",
+"text": "약 55미터 직진 후",
+"key": "d6ffb53c77c1996c87157db5b35a9a7c"
+},
+{
+"role": "nav",
+"text": "약 5미터 직진 후",
+"key": "3229ac5eaccbe625672af5d0a0c84feb"
+},
+{
+"role": "nav",
+"text": "약 5미터에 경로가 있습니다.",
+"key": "f3feae46f8cdf568b5225e4c3359dc28"
+},
+{
+"role": "nav",
+"text": "약 60미터 직진 후",
+"key": "899e7d5e4e15a379cc616a0ccb17dc03"
+},
+{
+"role": "nav",
+"text": "약 65미터 직진 후",
+"key": "abd1ca70078eae3bac01c45e24987a0f"
+},
+{
+"role": "nav",
+"text": "약 6미터 직진 후",
+"key": "3a0cbac73484d5d15c5fcfa698401cec"
+},
+{
+"role": "nav",
+"text": "약 6미터에 경로가 있습니다.",
+"key": "2f33b739de8e276bde40033ce163ad08"
+},
+{
+"role": "nav",
+"text": "약 70미터 직진 후",
+"key": "5302aca26cf1bf86de9db239346dc36c"
+},
+{
+"role": "nav",
+"text": "약 75미터 직진 후",
+"key": "d5f397fe9a3e2295d62f804a9f717be7"
+},
+{
+"role": "nav",
+"text": "약 7미터 직진 후",
+"key": "1de98e20a0487f12eada5cf132662457"
+},
+{
+"role": "nav",
+"text": "약 7미터에 경로가 있습니다.",
+"key": "d3d54671f19014c5f259aa6f0afc0854"
+},
+{
+"role": "nav",
+"text": "약 80미터 직진 후",
+"key": "68d6598bfe48df18127858923d7dd039"
+},
+{
+"role": "nav",
+"text": "약 8미터 직진 후",
+"key": "a58c4aa16d35d2deb271947575a85f09"
+},
+{
+"role": "nav",
+"text": "약 8미터에 경로가 있습니다.",
+"key": "7fa21e6f91e0e51bba54039740412b7c"
+},
+{
+"role": "nav",
+"text": "약 9미터 직진 후",
+"key": "8016cdc51e5d2d824a492df3da5bd3ac"
+},
+{
+"role": "nav",
+"text": "약 9미터에 경로가 있습니다.",
+"key": "2146963f3918546ad5d6d4181954ec9a"
+},
+{
+"role": "nav",
+"text": "우회전입니다.",
+"key": "37b585c41475cad64601175d80bc81eb"
+},
+{
+"role": "nav",
+"text": "잠시 후",
+"key": "cc8ae4f6ad50cbfe4ad5b810354c6ada"
+},
+{
+"role": "nav",
+"text": "좌회전입니다.",
+"key": "d68ac787766a3c0198db83dfee16e9ac"
+},
+{
+"role": "nav",
+"text": "횡단보도입니다.",
+"key": "50e58a32f3499d38472b2f08425fc307"
+}
+]

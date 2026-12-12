@@ -70,8 +70,9 @@ const SIDE_CAR_SPEED := 4.5
 const LOW_LAYER := 2
 const HOSP_DOOR_Z := -62.1
 # 발전기 소음 크기: 평소 / 골목 찻길 근처 (dB)
-const NOISE_DB := 2.0
-const NOISE_DB_SIDE := -10.0
+const NOISE_DB := 5.0
+const BEACON_RANGE := 18.0                     # 병원 현관 안내음이 들리는 거리 (v0.4.7)
+const NOISE_DB_SIDE := -7.0
 
 const BRAILLE_DIGITS := ["⠚", "⠁", "⠃", "⠉", "⠙", "⠑", "⠋", "⠛", "⠓", "⠊"]
 const BRAILLE_NUM := "⠼"
@@ -116,19 +117,19 @@ var ui_font: Font
 var line_vertices := PackedVector3Array()
 var line_colors := PackedColorArray()
 
-var sound_tap: AudioStreamWAV
-var sound_step: AudioStreamWAV
-var sound_beacon: AudioStreamWAV
-var sound_knock: AudioStreamWAV
-var sound_thud: AudioStreamWAV
-var sound_paving: AudioStreamWAV
-var sound_noise: AudioStreamWAV
-var sound_locator: AudioStreamWAV
-var sound_guide: AudioStreamWAV
-var sound_engine: AudioStreamWAV
-var sound_horn: AudioStreamWAV
-var sound_ding: AudioStreamWAV
-var sound_click: AudioStreamWAV
+var sound_tap: AudioStream
+var sound_step: AudioStream
+var sound_beacon: AudioStream
+var sound_knock: AudioStream
+var sound_thud: AudioStream
+var sound_paving: AudioStream
+var sound_noise: AudioStream
+var sound_locator: AudioStream
+var sound_guide: AudioStream
+var sound_engine: AudioStream
+var sound_horn: AudioStream
+var sound_ding: AudioStream
+var sound_click: AudioStream
 var noise_player: AudioStreamPlayer3D
 
 # 지팡이
@@ -224,8 +225,55 @@ var reveal_root: Node3D
 var reveal_light: DirectionalLight3D
 var reveal_mats := {}
 var world_env: Environment
-var sound_chime: AudioStreamWAV
-var sound_door: AudioStreamWAV
+var sound_chime: AudioStream
+var sound_door: AudioStream
+# v0.4.7: 녹음된 소리 (sounds/visual_walk, 출처는 CREDITS.md)
+var step_sounds: Array[AudioStream] = []
+var sound_glass_open: AudioStream
+var sound_glass_close: AudioStream
+var sound_slide_open: AudioStream
+var sound_slide_close: AudioStream
+var sound_door_knock: AudioStream
+var sound_whoosh: AudioStream
+var sound_brake: AudioStream
+var sound_ring: AudioStream
+var city_player: AudioStreamPlayer       # 밤거리 배경음 (밖)
+var room_player: AudioStreamPlayer       # 병원 안 공조기 소리
+var hum_player: AudioStreamPlayer3D      # 엘리베이터가 움직이는 소리
+
+# v0.4.7: 대화형 이야기
+signal dlg_step
+var dlg: Control
+var dlg_bg: ColorRect
+var dlg_box: PanelContainer
+var dlg_name: Label
+var dlg_text: Label
+var dlg_hint: Label
+var dlg_running := false
+var dlg_skip := false
+var dlg_typing: Tween
+var seq_queue: Array = []        # 이어서 한 줄씩 보여 줄 자막 [글, 시간]
+var chapter := -1
+var objective: Label            # 화면 위 가운데: 지금 목표
+var use_prompt: Label           # 손이 닿는 것 [E]
+var voice_player: AudioStreamPlayer
+var spoken_msg := false         # 지금 자막을 소리로도 읽는 중인지
+var voice_seq_id := 0
+var nav_parts: Array = []        # 마지막 길안내 문장의 조각 (녹음 조각 잇기용)
+var goal_box: PanelContainer
+var goal_tag: Label
+var dlg_portrait: Control
+var dlg_left: VBoxContainer
+var dlg_choices: VBoxContainer
+var dlg_prev: Button
+var dlg_next: Button
+var dlg_end: Button
+var dlg_choice := -1
+var dlg_can_skip := true
+signal dlg_chosen
+var card: VBoxContainer
+var card_title: Label
+var card_sub: Label
 
 # 신호등과 차량
 var ped_green := false
@@ -240,6 +288,8 @@ var red_returning := false
 var was_in_car := false
 var cars: Array[Dictionary] = []
 var lane_timer: Array[float] = [1.0, 2.5]
+var side_enter_time := -100.0
+var side_scare := false
 
 # 엘리베이터
 var player_floor := 1
@@ -285,11 +335,81 @@ func _ready() -> void:
 	sound_click = _make_sound(2400.0, 0.04, 12)
 	sound_chime = _make_sound(1175.0, 1.1, 13)
 	sound_door = _make_sound(180.0, 0.5, 14)
+	sound_brake = _make_sound(2300.0, 1.3, 15)
+	sound_ring = _make_sound(1400.0, 2.0, 16)
+	_load_sounds()
 	replay = Game.visual_walk_replay
 	_start_noise()
+	_start_ambience()
 	_reroll_gps()
 	_find_tts_voice()
-	_show_intro()
+	_intro_sequence()
+
+
+## 녹음된 소리를 불러온다. 파일이 없으면 합성한 소리를 그대로 쓴다.
+func _snd(name: String, loop := false) -> AudioStream:
+	var path := "res://sounds/visual_walk/%s.ogg" % name
+	if not ResourceLoader.exists(path):
+		return null
+	var st: AudioStream = load(path)
+	if loop and st is AudioStreamOggVorbis:
+		st = st.duplicate()
+		st.loop = true
+	return st
+
+
+func _load_sounds() -> void:
+	for i in range(1, 6):
+		var st := _snd("step_%d" % i)
+		if st:
+			step_sounds.append(st)
+	sound_engine = _snd("car_engine", true) if _snd("car_engine") else sound_engine
+	sound_noise = _snd("generator", true) if _snd("generator") else sound_noise
+	sound_chime = _snd("store_chime") if _snd("store_chime") else sound_chime
+	sound_glass_open = _snd("glass_door_open") if _snd("glass_door_open") else sound_door
+	sound_glass_close = _snd("glass_door_close") if _snd("glass_door_close") else sound_door
+	sound_slide_open = _snd("sliding_door_open") if _snd("sliding_door_open") else sound_click
+	sound_slide_close = _snd("sliding_door_close") if _snd("sliding_door_close") else sound_click
+	sound_door_knock = _snd("knock") if _snd("knock") else sound_knock
+	sound_whoosh = _snd("whoosh")
+
+
+func _step_sound() -> AudioStream:
+	return step_sounds.pick_random() if not step_sounds.is_empty() else sound_step
+
+
+## 밤거리 배경음과 병원 안 공조기 소리. 위치 없이 깔리고, 안팎에 따라 서로 바뀐다.
+func _start_ambience() -> void:
+	city_player = AudioStreamPlayer.new()
+	city_player.stream = _snd("city_night", true)
+	city_player.volume_db = -60.0
+	add_child(city_player)
+	room_player = AudioStreamPlayer.new()
+	room_player.stream = _snd("lobby_hvac", true)
+	room_player.volume_db = -60.0
+	add_child(room_player)
+	if city_player.stream:
+		city_player.play()
+	if room_player.stream:
+		room_player.play()
+	hum_player = AudioStreamPlayer3D.new()
+	hum_player.stream = _snd("elevator_hum", true)
+	hum_player.unit_size = 3.0
+	hum_player.max_distance = 18.0
+	hum_player.volume_db = -10.0
+	add_child(hum_player)
+
+
+func _update_ambience(delta: float) -> void:
+	var p := player.global_position
+	var outside := p.z > -62.6 and p.x < 40.0 and not tutorial_active
+	var city_db := -27.0 if outside else (-40.0 if tutorial_active else -60.0)
+	var room_db := -30.0 if not outside and not tutorial_active else -60.0
+	if finished or not playing:
+		city_db = -60.0 if finished else -42.0
+		room_db = -60.0
+	city_player.volume_db = move_toward(city_player.volume_db, city_db, delta * 12.0)
+	room_player.volume_db = move_toward(room_player.volume_db, room_db, delta * 12.0)
 
 func _setup_inputs() -> void:
 	# 키 설정은 Settings(자동 로드)가 InputMap에 등록한다. 설정 화면에서 바꾸면 바로 반영된다.
@@ -307,8 +427,8 @@ func _apply_settings() -> void:
 	if hud and hud.theme:
 		hud.theme.default_font_size = Settings.font_size(19)
 		status.add_theme_font_size_override("font_size", Settings.font_size(16))
-		title.add_theme_font_size_override("font_size", Settings.font_size(34))
-		body.add_theme_font_size_override("font_size", Settings.font_size(17))
+		title.add_theme_font_size_override("font_size", Settings.font_size(32))
+		body.add_theme_font_size_override("font_size", Settings.font_size(18))
 	if paused and not finished:
 		_show_pause_text()
 
@@ -806,8 +926,7 @@ func _build_ui() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(hud)
 	var theme := Theme.new()
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR"])
+	var font := UiTheme.font()   # Pretendard (v0.4.7)
 	theme.default_font = font
 	theme.default_font_size = Settings.font_size(19)
 	hud.theme = theme
@@ -822,13 +941,32 @@ func _build_ui() -> void:
 	fade.color = Color(0, 0, 0, 0)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(fade)
+	# 자주 쓰는 키: 왼쪽 아래에 작게 (목표 띠와 겹치지 않게)
 	status = Label.new()
-	status.position = Vector2(28,22)
-	status.add_theme_color_override("font_color", Color(0.72,0.72,0.72))
+	status.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	status.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	status.offset_left = 24
+	status.offset_bottom = -16
+	status.add_theme_color_override("font_color", Color(0.6,0.6,0.6))
 	status.add_theme_color_override("font_outline_color", Color(0,0,0))
 	status.add_theme_constant_override("outline_size", 4)
 	status.add_theme_font_size_override("font_size", Settings.font_size(16))
 	hud.add_child(status)
+	# 손이 닿는 것: 화면 가운데 아래에 [E] 버튼 모양으로
+	use_prompt = Label.new()
+	use_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	use_prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	use_prompt.offset_left = -300
+	use_prompt.offset_right = 300
+	use_prompt.offset_top = 70
+	use_prompt.offset_bottom = 110
+	use_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	use_prompt.add_theme_font_override("font", UiTheme.bold_font())
+	use_prompt.add_theme_font_size_override("font_size", Settings.font_size(20))
+	use_prompt.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+	use_prompt.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	use_prompt.add_theme_constant_override("outline_size", 6)
+	hud.add_child(use_prompt)
 	aim = Label.new()
 	aim.text = "+"
 	aim.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -865,7 +1003,8 @@ func _build_ui() -> void:
 	sub_box.add_child(sub_col)
 	speaker_label = Label.new()
 	speaker_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	speaker_label.add_theme_font_size_override("font_size", Settings.font_size(15))
+	speaker_label.add_theme_font_size_override("font_size", Settings.font_size(16))
+	speaker_label.add_theme_font_override("font", UiTheme.bold_font())
 	speaker_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.38))
 	speaker_label.visible = false
 	sub_col.add_child(speaker_label)
@@ -907,7 +1046,8 @@ func _build_ui() -> void:
 	column.add_theme_constant_override("separation", 16)
 	panel.add_child(column)
 	title = Label.new()
-	title.add_theme_font_size_override("font_size", Settings.font_size(34))
+	title.add_theme_font_size_override("font_size", Settings.font_size(32))
+	title.add_theme_font_override("font", UiTheme.bold_font())
 	column.add_child(title)
 	var body_scroll := ScrollContainer.new()
 	body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -916,7 +1056,8 @@ func _build_ui() -> void:
 	body = Label.new()
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_font_size_override("font_size", Settings.font_size(17))
+	body.add_theme_font_size_override("font_size", Settings.font_size(18))
+	body.add_theme_constant_override("line_spacing", 6)
 	body_scroll.add_child(body)
 	# 아래 버튼 줄: [주 행동] [설정] [메인 메뉴]
 	var buttons := HBoxContainer.new()
@@ -928,7 +1069,7 @@ func _build_ui() -> void:
 	action.pressed.connect(_on_action)
 	buttons.add_child(action)
 	skip_button = Button.new()
-	skip_button.text = "연습 건너뛰기"
+	skip_button.text = "튜토리얼 건너뛰기"
 	skip_button.custom_minimum_size = Vector2(140, 48)
 	skip_button.pressed.connect(_on_skip)
 	buttons.add_child(skip_button)
@@ -942,34 +1083,472 @@ func _build_ui() -> void:
 	menu_button.custom_minimum_size = Vector2(130, 48)
 	menu_button.pressed.connect(func(): Game.goto_main_menu())
 	buttons.add_child(menu_button)
+	_build_story_ui()
+
+
+# ================================================================ v0.4.7: 대화형 이야기
+
+## 화면 오른쪽 위의 목표, 가운데의 장 제목 카드, 프롤로그·엔딩의 대화 상자
+func _build_story_ui() -> void:
+	# 지금 목표: 화면 위 가운데의 띠. 무엇을 해야 하는지 늘 여기에 있다.
+	goal_box = PanelContainer.new()
+	goal_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	goal_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	goal_box.offset_top = 16
+	goal_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gs := StyleBoxFlat.new()
+	gs.bg_color = Color(0.0, 0.0, 0.0, 0.72)
+	gs.border_color = Color(1.0, 0.84, 0.42, 0.85)
+	gs.set_border_width_all(0)
+	gs.border_width_left = 4
+	gs.set_corner_radius_all(10)
+	gs.content_margin_left = 18
+	gs.content_margin_right = 22
+	gs.content_margin_top = 9
+	gs.content_margin_bottom = 10
+	goal_box.add_theme_stylebox_override("panel", gs)
+	goal_box.visible = false
+	hud.add_child(goal_box)
+	var grow := HBoxContainer.new()
+	grow.add_theme_constant_override("separation", 12)
+	grow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	goal_box.add_child(grow)
+	goal_tag = Label.new()
+	goal_tag.text = "목표"
+	goal_tag.add_theme_font_override("font", UiTheme.bold_font())
+	goal_tag.add_theme_font_size_override("font_size", Settings.font_size(16))
+	goal_tag.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+	goal_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	grow.add_child(goal_tag)
+	objective = Label.new()
+	objective.add_theme_font_override("font", UiTheme.bold_font())
+	objective.add_theme_font_size_override("font_size", Settings.font_size(22))
+	objective.add_theme_color_override("font_color", Color(1, 1, 1))
+	objective.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	grow.add_child(objective)
+
+	# 장 제목 카드
+	card = VBoxContainer.new()
+	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	card.offset_left = -520
+	card.offset_right = 520
+	card.offset_top = -190
+	card.offset_bottom = -70
+	card.alignment = BoxContainer.ALIGNMENT_CENTER
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.modulate.a = 0.0
+	hud.add_child(card)
+	card_title = Label.new()
+	card_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card_title.add_theme_font_override("font", UiTheme.bold_font())
+	card_title.add_theme_font_size_override("font_size", Settings.font_size(40))
+	card_title.add_theme_color_override("font_color", Color(1, 1, 1))
+	card_title.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	card_title.add_theme_constant_override("outline_size", 8)
+	card.add_child(card_title)
+	card_sub = Label.new()
+	card_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card_sub.add_theme_font_size_override("font_size", Settings.font_size(20))
+	card_sub.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+	card_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	card_sub.add_theme_constant_override("outline_size", 6)
+	card.add_child(card_sub)
+
+	# 대화창: 메이플스토리 NPC 대화처럼 화면 가운데의 밝은 창.
+	# 왼쪽에 얼굴과 이름표, 오른쪽에 대사, 아래에 [대화 그만하기] [이전] [다음]. 고를 것이 있으면 파란 글씨 목록.
+	dlg = Control.new()
+	dlg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dlg.mouse_filter = Control.MOUSE_FILTER_STOP
+	dlg.visible = false
+	hud.add_child(dlg)
+	dlg_bg = ColorRect.new()
+	dlg_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dlg_bg.color = Color(0, 0, 0, 1)
+	dlg_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dlg.add_child(dlg_bg)
+	dlg_box = PanelContainer.new()
+	dlg_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	dlg_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	dlg_box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	dlg_box.offset_left = -360
+	dlg_box.offset_right = 360
+	dlg_box.offset_top = -40
+	dlg_box.offset_bottom = 150
+	var box_style := StyleBoxFlat.new()
+	box_style.bg_color = Color("fbfaf6")
+	box_style.border_color = Color("6b7b8c")
+	box_style.set_border_width_all(3)
+	box_style.set_corner_radius_all(12)
+	box_style.shadow_color = Color(0, 0, 0, 0.45)
+	box_style.shadow_size = 10
+	box_style.content_margin_left = 18
+	box_style.content_margin_right = 18
+	box_style.content_margin_top = 16
+	box_style.content_margin_bottom = 12
+	dlg_box.add_theme_stylebox_override("panel", box_style)
+	dlg.add_child(dlg_box)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 10)
+	dlg_box.add_child(outer)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	outer.add_child(row)
+	dlg_left = VBoxContainer.new()
+	dlg_left.add_theme_constant_override("separation", 6)
+	row.add_child(dlg_left)
+	dlg_portrait = Control.new()
+	dlg_portrait.custom_minimum_size = Vector2(128, 128)
+	dlg_portrait.draw.connect(func(): _draw_portrait(dlg_portrait))
+	dlg_left.add_child(dlg_portrait)
+	var plate := PanelContainer.new()
+	var ps := StyleBoxFlat.new()
+	ps.bg_color = Color("3d4652")
+	ps.set_corner_radius_all(6)
+	ps.content_margin_top = 3
+	ps.content_margin_bottom = 4
+	plate.add_theme_stylebox_override("panel", ps)
+	dlg_left.add_child(plate)
+	dlg_name = Label.new()
+	dlg_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dlg_name.add_theme_font_override("font", UiTheme.bold_font())
+	dlg_name.add_theme_font_size_override("font_size", Settings.font_size(15))
+	dlg_name.add_theme_color_override("font_color", Color(1, 1, 1))
+	plate.add_child(dlg_name)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 8)
+	row.add_child(right)
+	dlg_text = Label.new()
+	dlg_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dlg_text.custom_minimum_size = Vector2(500, 96)
+	dlg_text.add_theme_font_size_override("font_size", Settings.font_size(20))
+	dlg_text.add_theme_constant_override("line_spacing", 6)
+	dlg_text.add_theme_color_override("font_color", Color("23262b"))
+	right.add_child(dlg_text)
+	dlg_choices = VBoxContainer.new()
+	dlg_choices.add_theme_constant_override("separation", 2)
+	right.add_child(dlg_choices)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 8)
+	outer.add_child(bar)
+	dlg_end = _dlg_button("대화 그만하기")
+	dlg_end.pressed.connect(func():
+		dlg_skip = true
+		dlg_step.emit())
+	bar.add_child(dlg_end)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(spacer)
+	dlg_hint = Label.new()
+	dlg_hint.add_theme_font_size_override("font_size", Settings.font_size(13))
+	dlg_hint.add_theme_color_override("font_color", Color("8a8f96"))
+	dlg_hint.text = ""
+	dlg_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bar.add_child(dlg_hint)
+	dlg_prev = _dlg_button("◀ 이전")
+	dlg_prev.pressed.connect(func():
+		dlg_choice = -2
+		dlg_step.emit())
+	bar.add_child(dlg_prev)
+	dlg_next = _dlg_button("다음 ▶", true)
+	dlg_next.pressed.connect(func(): dlg_step.emit())
+	bar.add_child(dlg_next)
+
+
+func _dlg_button(text: String, main := false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(96, 36)
+	b.add_theme_font_override("font", UiTheme.bold_font())
+	b.add_theme_font_size_override("font_size", Settings.font_size(15))
+	for st_name in ["normal", "hover", "pressed"]:
+		var st := StyleBoxFlat.new()
+		var base := Color("f0a83c") if main else Color("e6e8eb")
+		st.bg_color = base.lightened(0.12) if st_name == "hover" else (base.darkened(0.1) if st_name == "pressed" else base)
+		st.border_color = base.darkened(0.25)
+		st.set_border_width_all(1)
+		st.set_corner_radius_all(7)
+		st.content_margin_left = 12
+		st.content_margin_right = 12
+		b.add_theme_stylebox_override(st_name, st)
+	b.add_theme_color_override("font_color", Color("3b2a12") if main else Color("3a3f46"))
+	b.add_theme_color_override("font_hover_color", Color("3b2a12") if main else Color("3a3f46"))
+	b.add_theme_color_override("font_pressed_color", Color("3b2a12") if main else Color("3a3f46"))
+	return b
+
+
+## 대화창 왼쪽의 얼굴 그림 (도형으로 그린다)
+const PORTRAITS := {
+	"간호사": {"bg": Color("cfe3f5"), "hair": Color("2b2420"), "top": Color("ffffff"), "cap": "nurse"},
+	"아버지": {"bg": Color("e8dcc8"), "hair": Color("b9b6b0"), "top": Color("9fb4c9"), "cap": ""},
+	"경비 아저씨": {"bg": Color("d6dde6"), "hair": Color("3a3430"), "top": Color("33415c"), "cap": "guard"},
+	"지나가던 사람": {"bg": Color("e6eed9"), "hair": Color("4a3020"), "top": Color("7a9c5a"), "cap": ""},
+	"나": {"bg": Color("f2e6cf"), "hair": Color("231c18"), "top": Color("5a5f6a"), "cap": "glasses"},
+	"휴대폰": {"bg": Color("dfe7f2"), "phone": true},
+}
+
+
+func _draw_portrait(c: Control) -> void:
+	var who: String = c.get_meta("who", "")
+	var info: Dictionary = PORTRAITS.get(who, {"bg": Color("e4e4e4"), "hair": Color("555555"), "top": Color("888888"), "cap": ""})
+	var sz := c.size
+	var ctr := sz * 0.5
+	c.draw_rect(Rect2(Vector2.ZERO, sz), info["bg"])
+	c.draw_rect(Rect2(Vector2.ZERO, sz), Color("b8c0ca"), false, 2.0)
+	if info.get("phone", false):
+		c.draw_rect(Rect2(ctr + Vector2(-26, -44), Vector2(52, 88)), Color("2d3138"))
+		c.draw_rect(Rect2(ctr + Vector2(-21, -36), Vector2(42, 66)), Color("8fd0ff"))
+		c.draw_arc(ctr + Vector2(0, -6), 9, PI * 1.15, PI * 1.85, 12, Color(1, 1, 1), 2.5)
+		c.draw_arc(ctr + Vector2(0, -6), 15, PI * 1.2, PI * 1.8, 12, Color(1, 1, 1), 2.5)
+		c.draw_circle(ctr + Vector2(0, 2), 3, Color(1, 1, 1))
+		return
+	var skin := Color("f1cfae")
+	# 몸
+	c.draw_colored_polygon(PackedVector2Array([ctr + Vector2(-44, 64), ctr + Vector2(-34, 26), ctr + Vector2(34, 26), ctr + Vector2(44, 64)]), info["top"])
+	c.draw_rect(Rect2(ctr + Vector2(-8, 16), Vector2(16, 14)), skin)
+	# 머리
+	c.draw_circle(ctr + Vector2(0, -8), 28, info["hair"])
+	c.draw_circle(ctr + Vector2(0, -2), 25, skin)
+	c.draw_rect(Rect2(ctr + Vector2(-25, -30), Vector2(50, 14)), info["hair"])
+	# 눈과 입
+	if info["cap"] == "glasses":
+		c.draw_rect(Rect2(ctr + Vector2(-20, -6), Vector2(17, 9)), Color("1b1d21"))
+		c.draw_rect(Rect2(ctr + Vector2(3, -6), Vector2(17, 9)), Color("1b1d21"))
+		c.draw_line(ctr + Vector2(-3, -3), ctr + Vector2(3, -3), Color("1b1d21"), 2.0)
+	else:
+		c.draw_circle(ctr + Vector2(-9, -2), 2.6, Color("2a2a2a"))
+		c.draw_circle(ctr + Vector2(9, -2), 2.6, Color("2a2a2a"))
+	c.draw_arc(ctr + Vector2(0, 7), 7, 0.25, PI - 0.25, 10, Color("9a5b4a"), 2.0)
+	match info["cap"]:
+		"nurse":
+			c.draw_rect(Rect2(ctr + Vector2(-20, -40), Vector2(40, 13)), Color(1, 1, 1))
+			c.draw_rect(Rect2(ctr + Vector2(-3, -38), Vector2(6, 9)), Color("e05252"))
+			c.draw_rect(Rect2(ctr + Vector2(-5, -36), Vector2(10, 5)), Color("e05252"))
+		"guard":
+			c.draw_rect(Rect2(ctr + Vector2(-28, -38), Vector2(56, 14)), Color("2a3550"))
+			c.draw_rect(Rect2(ctr + Vector2(-30, -26), Vector2(60, 5)), Color("1d2438"))
+			c.draw_circle(ctr + Vector2(0, -31), 4, Color("e8c45a"))
+
+
+## 대사를 한 줄씩 대화창에 보여 준다. 줄: [말하는 사람, 대사]. ""는 지문, "#sfx"는 소리.
+## 다음: Enter·Space·[다음], 이전: [이전], Esc·[대화 그만하기]: 남은 대사 건너뛰기.
+## dark가 true면 뒤를 검게 가리고(프롤로그·엔딩), false면 게임 화면 위에 띄운다.
+func _run_script(lines: Array, dark := true, can_skip := true) -> void:
+	dlg_running = true
+	dlg_skip = false
+	dlg_can_skip = can_skip
+	dlg_end.visible = can_skip
+	dlg.visible = true
+	dlg_bg.color = Color(0, 0, 0, 1.0 if dark else 0.45)
+	_dlg_fade_in(dark)
+	panel.hide()
+	sub_box.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var shown: Array[int] = []      # 대사 줄 번호 (이전으로 돌아가기용)
+	var i := 0
+	while i < lines.size() and not dlg_skip:
+		var line: Array = lines[i]
+		var who: String = line[0]
+		if who == "#sfx":
+			_script_sound(line[1])
+			i += 1
+			continue
+		shown.append(i)
+		_dlg_show(who, line[1], [])
+		dlg_prev.disabled = shown.size() <= 1
+		dlg_choice = -1
+		await dlg_step
+		_stop_voice()       # 다음·이전으로 넘기면 읽던 말도 바로 멈춘다
+		if dlg_choice == -2 and shown.size() > 1:
+			shown.pop_back()
+			i = shown.pop_back()
+			continue
+		i += 1
+	_stop_voice()
+	dlg.visible = false
+	dlg_running = false
+
+
+## 고르는 대화. 고른 번호(0부터)를 돌려준다. 숫자 키 1, 2 … 로도 고를 수 있다.
+func _npc_choice(who: String, text: String, options: Array) -> int:
+	dlg_running = true
+	dlg_skip = false
+	dlg_can_skip = true
+	dlg_end.visible = true
+	dlg.visible = true
+	dlg_bg.color = Color(0, 0, 0, 0.45)
+	_dlg_fade_in(false)
+	sub_box.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_dlg_show(who, text, options)
+	dlg_prev.disabled = true
+	dlg_next.disabled = true
+	dlg_choice = -1
+	while dlg_choice < 0:
+		await dlg_step
+		if dlg_skip and dlg_choice < 0:
+			dlg_choice = options.size() - 1     # 대화 그만하기 = 마지막 답
+	var chosen := dlg_choice
+	dlg_next.disabled = false
+	for b in dlg_choices.get_children():
+		b.queue_free()
+	_stop_voice()
+	dlg.visible = false
+	dlg_running = false
+	return chosen
+
+
+## 대화창이 한 번에 뜨지 않고 서서히: 뒤가 먼저 어두워지고, 창이 살짝 올라오며 나타난다
+func _dlg_fade_in(dark: bool) -> void:
+	var target_bg := dlg_bg.color.a
+	dlg_bg.color.a = target_bg if dark else 0.0
+	dlg_box.modulate.a = 0.0
+	dlg_box.pivot_offset = Vector2(360, 95)
+	dlg_box.scale = Vector2(0.96, 0.96)
+	var tw := create_tween().set_parallel(true)
+	if not dark:
+		tw.tween_property(dlg_bg, "color:a", target_bg, 0.7)
+	tw.tween_property(dlg_box, "modulate:a", 1.0, 0.6).set_delay(0.15 if dark else 0.35)
+	tw.tween_property(dlg_box, "scale", Vector2.ONE, 0.6).set_delay(0.15 if dark else 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _dlg_show(who: String, text: String, options: Array) -> void:
+	var narration := who == ""
+	dlg_left.visible = not narration
+	dlg_name.text = who
+	dlg_portrait.set_meta("who", who)
+	dlg_portrait.queue_redraw()
+	dlg_text.text = text
+	dlg_text.add_theme_color_override("font_color", Color("5b6169") if narration else Color("23262b"))
+	for b in dlg_choices.get_children():
+		b.queue_free()
+	for k in options.size():
+		var b := Button.new()
+		b.text = "%d. %s" % [k + 1, options[k]]
+		b.flat = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", Settings.font_size(19))
+		b.add_theme_color_override("font_color", Color("2f62c8"))
+		b.add_theme_color_override("font_hover_color", Color("e08a1e"))
+		var idx := k
+		b.pressed.connect(func():
+			dlg_choice = idx
+			dlg_step.emit())
+		dlg_choices.add_child(b)
+	dlg_hint.text = "숫자 키로 고르기" if options.size() > 0 else ""
+	if not narration and who != "나":
+		_speak(text.replace("“", "").replace("”", "").replace("…", ", ").lstrip(", "), VOICE_OF.get(who, "female"))
+
+
+func _script_sound(name: String) -> void:
+	var st: AudioStream = {"ring": sound_ring, "knock": sound_door_knock, "door": sound_slide_open}.get(name)
+	if st:
+		var sp := AudioStreamPlayer.new()
+		sp.stream = st
+		sp.volume_db = -6.0
+		add_child(sp)
+		sp.finished.connect(sp.queue_free)
+		sp.play()
+
+
+const PROLOGUE := [
+	["#sfx", "ring"],
+	["", "밤 11시 47분. 휴대폰이 울린다."],
+	["간호사", "여보세요, 민들레병원입니다. 아버님 보호자분 맞으시죠?"],
+	["나", "네, 맞아요. 아버지께 무슨 일 있나요?"],
+	["간호사", "방금 깨어나셨어요. 5층 503호에서 계속 찾으세요."],
+	["나", "지금 바로 갈게요."],
+	["간호사", "밤이라 길이 어두워요. 천천히, 조심해서 오세요."],
+	["", "나는 몇 해 전부터 앞을 보지 못한다."],
+	["", "병원은 골목 끝, 큰길 건너편. 평소라면 걸어서 10분 거리다."],
+	["", "그런데 요즘 골목은 공사 중이라 길이 바뀌었다고 했다."],
+	["나", "흰 지팡이, 휴대폰… 됐다. 가자."],
+]
+
+const ENDING := [
+	["", "명패의 점자를 손끝으로 한 번 더 확인하고, 문을 두드렸다."],
+	["아버지", "…들어오너라."],
+	["", "소독약 냄새 사이로 익숙한 목소리가 들린다. 손을 뻗자, 거칠고 따뜻한 손이 잡힌다."],
+	["아버지", "왔니? 이 밤에 혼자 어떻게 왔어."],
+	["나", "응. 나 왔어. 길이 좀… 바뀌었더라."],
+	["아버지", "그래. 고생했다."],
+	["", "오는 길에 하고 싶던 말은 많았는데, 그 짧은 대답이면 충분했다."],
+]
+
+const CHAPTERS := [
+	["튜토리얼", "집 앞 복도에서 지팡이 쓰는 법 익히기"],
+	["① 공사 중인 골목", "점자블록을 따라 골목 끝까지"],
+	["② 신호등 없는 찻길", "차 소리가 멀어지면 건너기"],
+	["③ 큰길 횡단보도", "녹색 신호에 건너기"],
+	["④ 병원", "엘리베이터를 타고 5층으로"],
+	["⑤ 5층 503호", "503호를 찾아 문 두드리기"],
+]
+
+
+## 장이 바뀌면 화면 가운데에 제목을 잠깐 띄우고, 오른쪽 위 목표를 바꾼다.
+func _set_chapter(n: int) -> void:
+	if n <= chapter or finished:
+		return
+	chapter = n
+	card_title.text = CHAPTERS[n][0]
+	card_sub.text = CHAPTERS[n][1]
+	var tw := create_tween()
+	tw.tween_property(card, "modulate:a", 1.0, 0.5)
+	tw.tween_interval(2.4)
+	tw.tween_property(card, "modulate:a", 0.0, 0.8)
+
+
+## 지금 목표를 화면 위 가운데에 띄운다. tag는 앞의 작은 글씨 (튜토리얼 2/5 등).
+func _set_goal(text: String, tag := "") -> void:
+	if text == "":
+		goal_box.visible = false
+		return
+	goal_tag.text = tag if tag != "" else ("튜토리얼" if tutorial_active else (CHAPTERS[chapter][0] if chapter >= 1 else "목표"))
+	objective.text = text
+	if not goal_box.visible or objective.get_meta("last", "") != text:
+		goal_box.visible = true
+		goal_box.modulate.a = 0.0
+		create_tween().tween_property(goal_box, "modulate:a", 1.0, 0.35)
+		goal_box.reset_size()
+		goal_box.offset_left = -goal_box.get_combined_minimum_size().x * 0.5
+		goal_box.offset_right = goal_box.get_combined_minimum_size().x * 0.5
+	objective.set_meta("last", text)
+
+
+func _intro_sequence() -> void:
+	if not replay and not Game.visual_walk_story_seen:
+		panel.hide()
+		await _run_script(PROLOGUE)
+		Game.visual_walk_story_seen = true
+	# 처음 하는 사람은 고르지 않고 바로 튜토리얼로
+	if not replay and not bool(Settings.get_value("visual_walk_tutorial_cleared")):
+		_begin(true)
+		return
+	panel.show()
+	_show_intro()
 
 func _show_intro() -> void:
 	if replay:
-		title.text = "다시보기  /  같은 길, 보이는 화면"
-		body.text = ("같은 길을 처음부터 다시 걷는다. 이번에는 실제 거리 모습을 켜고 끌 수 있다.\n\n"
-			+ "· %s: 화면 보기 켜고 끄기\n" % _k("toggle_view")
-			+ "· 화면을 켜면 지팡이로 짚었던 것들이 실제로 어떤 모습이었는지 보인다.\n"
-			+ "· 화면을 끄면 처음처럼 지팡이 끝과 희미한 울림만 남는다. 둘을 번갈아 비교해 보자.\n\n"
-			+ _controls_line() + "\n\n"
+		title.text = "다시보기"
+		body.text = ("같은 길을 다시 걷습니다.\n%s 키로 실제 거리 모습을 켜고 끌 수 있어요.\n\n" % _k("toggle_view")
 			+ "실제 감각의 재현이 아닌 허구적 시각화입니다.")
-		action.text = "골목에서 출발하기"
-		skip_button.text = "연습부터"
+		action.text = "골목에서 출발"
+		skip_button.text = "튜토리얼부터"
 		skip_button.visible = true
 		settings_button.visible = true
 		menu_button.visible = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
-	title.text = "민들레  /  DANDELION"
-	body.text = ("밤 11시 47분, 병원에서 전화가 왔다.\n“아버님이 깨어나셨어요. 5층 503호에서 계속 찾고 계십니다.”\n\n"
-		+ "익숙했던 골목은 공사로 길이 바뀌었다. 큰길의 횡단보도도 건너야 한다.\n흰 지팡이 하나로 병원 503호까지 가야 한다.\n\n"
-		+ "· 걸으면 지팡이가 걸음에 맞춰 좌우를 번갈아 짚는다. %s로 바라보는 곳을 직접 짚어 확인할 수도 있다.\n" % _k("cane_tap")
-		+ "· 알 수 있는 것은 지팡이 끝이 닿은 곳과, 가까운 벽에서 돌아오는 희미한 울림뿐.\n"
-		+ "· 허리 위 물체는 지팡이로 알 수 없다. 머리 높이에 무언가 있으면 %s를 누른 채 몸을 낮추자.\n\n" % _k("crouch")
-		+ _controls_line() + "\n\n"
-		+ "처음이라면 집 앞 복도에서 짧은 연습부터 시작하자. (약 2분)\n"
-		+ "헤드폰 권장. 실제 감각의 재현이 아닌 허구적 시각화입니다.")
-	action.text = "연습부터 시작하기"
-	skip_button.text = "바로 출발"
+	title.text = "오늘 가야 할 길"
+	body.text = ("병원 5층 503호, 아버지에게.\n\n"
+		+ "① 공사 중인 골목\n② 신호등 없는 찻길\n③ 큰길 횡단보도\n④ 병원\n⑤ 5층 503호\n\n"
+		+ "헤드폰을 권장합니다.")
+	action.text = "출발"
+	skip_button.text = "튜토리얼부터"
 	skip_button.visible = true
 	settings_button.visible = true
 	menu_button.visible = true
@@ -982,24 +1561,19 @@ func _controls_line() -> String:
 
 
 func _show_pause_text() -> void:
-	title.text = "잠시, 숨을 고른다"
-	body.text = (_controls_line() + "\n"
-		+ "%s: 바라보는 곳 짚기 (손에서 1.2m 이내) · %s: 발 앞 짚기\n" % [_k("cane_tap"), _k("tap")]
-		+ "%s: 누르고 있는 동안 몸을 낮춘다 (머리 높이 돌출물 피하기)\n" % _k("crouch")
-		+ "%s: 손으로 더듬기 (신호기 버튼, 문 손잡이, 엘리베이터 버튼, 문 옆 명패)\n" % _k("interact")
-		+ "%s: 휴대폰 음성 안내 (골목에서는 오차가 크다)\n" % _k("phone")
-		+ ("%s: 화면 보기 켜고 끄기 (다시보기)\n\n" % _k("toggle_view") if replay else "\n")
-		+ "· 걸으면 지팡이가 걸음에 맞춰 좌우를 번갈아 짚는다. (설정에서 끌 수 있다)\n"
-		+ "  낮은 볼라드처럼 무릎 아래 물체는 지팡이가 넘어갈 수 있다. 의심되면 직접 짚어 보자.\n"
-		+ "· 점자블록의 줄무늬를 따라가면 길이 이어진다. 끊기거나 막힌 곳도 있다.\n"
-		+ "· 점자블록을 오래 찾지 못하면 지나가던 사람이 먼저 도움을 묻는다. 사양할 수도 있다.\n"
-		+ "· 골목 찻길에는 신호등이 없다. 차 소리가 멀어진 것을 확인하고 건너자.\n"
-		+ "· 큰길: 이쪽 신호기는 고장이다. 양쪽 차 소리가 멎고 건너편 기둥의 유도음이 들리면 녹색 신호다.\n"
-		+ "· 엘리베이터 버튼 위에는 점자가 있다. 버튼 위를 천천히 훑으면 읽을 수 있다.\n\n"
-		+ "%s: 계속하기 · %s: 처음부터 다시 시작" % [_k("pause_game"), _k("restart_game")])
-	action.text = "다시 걷는다"
-	skip_button.text = "연습 건너뛰기"
-	skip_button.visible = tutorial_active
+	title.text = "일시정지"
+	body.text = (("지금 목표   %s\n\n" % objective.text if goal_box.visible else "")
+		+ "%s / %s   걷기 · 뒤로        %s / %s   옆걸음\n" % [_k("forward"), _k("back"), _k("left"), _k("right")]
+		+ "마우스   몸 돌리기        %s   서두르기\n" % _k("sprint")
+		+ "%s   지팡이로 짚기        %s   발 앞 짚기\n" % [_k("cane_tap"), _k("tap")]
+		+ "%s   몸 낮추기 (누르고 있기)\n" % _k("crouch")
+		+ "%s   손으로 더듬기 (버튼·손잡이·명패)\n" % _k("interact")
+		+ "%s   휴대폰 길안내\n" % _k("phone")
+		+ ("%s   화면 보기 켜고 끄기\n" % _k("toggle_view") if replay else "")
+		+ "\n%s   처음부터 다시" % _k("restart_game"))
+	action.text = "계속하기"
+	skip_button.text = "튜토리얼 건너뛰기"
+	skip_button.visible = tutorial_active and bool(Settings.get_value("visual_walk_tutorial_cleared"))
 	settings_button.visible = true
 	menu_button.visible = true
 
@@ -1023,7 +1597,7 @@ func _open_settings() -> void:
 func _on_action() -> void:
 	if finished:
 		story_page += 1
-		if story_page >= 4:
+		if story_page >= 2:
 			Game.visual_walk_replay = false
 			get_tree().reload_current_scene()
 		else:
@@ -1032,7 +1606,7 @@ func _on_action() -> void:
 	if playing:
 		_resume()
 		return
-	_begin(not replay)
+	_begin(false)
 
 
 func _resume() -> void:
@@ -1065,12 +1639,27 @@ func _on_skip() -> void:
 		get_tree().reload_current_scene()
 		return
 	if not playing:
-		_begin(replay)
-	elif tutorial_active:
+		_begin(true)
+	elif tutorial_active and bool(Settings.get_value("visual_walk_tutorial_cleared")):
 		_resume()
 		_start_main(false)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if dlg_running:
+		if event.is_action_pressed("pause_game"):
+			if dlg_can_skip:
+				dlg_skip = true
+				dlg_step.emit()
+		elif dlg_choices.get_child_count() > 0:
+			if event is InputEventKey and event.pressed and not event.echo:
+				var n: int = event.physical_keycode - KEY_1
+				if n >= 0 and n < dlg_choices.get_child_count():
+					dlg_choice = n
+					dlg_step.emit()
+		elif event.is_action_pressed("ui_accept") or event.is_action_pressed("interact"):
+			dlg_step.emit()
+		get_viewport().set_input_as_handled()
+		return
 	if settings_open:
 		return
 	if event.is_action_pressed("restart_game") and (paused or finished):
@@ -1134,15 +1723,18 @@ func _physics_process(delta: float) -> void:
 	stun = maxf(stun - delta, 0)
 	edge_material.set_shader_parameter("clock", clock)
 	message_ttl -= delta
-	if message_ttl <= 0:
-		if tutorial_active and not tut_exit_open and message.text != "":
-			_tut_prompt()   # 연습 중에 잠깐 뜬 안내가 사라지면 지금 할 일을 다시 띄운다
+	if message_ttl <= 0 and spoken_msg and _speaking() and message.text != "":
+		message_ttl = 0.05          # 말이 끝날 때까지 자막을 그대로 둔다
+	elif message_ttl <= 0:
+		if not seq_queue.is_empty():
+			var nxt: Array = seq_queue.pop_front()
+			_show_line(nxt[0], nxt[1])
 		else:
 			message.text = ""
 
 	_update_crouch(delta)
 	var input := Input.get_vector("left", "right", "forward", "back")
-	if stun > 0 or touch_open or helping:
+	if stun > 0 or touch_open or helping or dlg_running:
 		input = Vector2.ZERO
 	var direction := player.transform.basis * Vector3(input.x, 0, input.y)
 	var speed := SPEED * (SPRINT_MULT if Input.is_action_pressed("sprint") and crouch_t < 0.5 else 1.0)
@@ -1167,7 +1759,7 @@ func _physics_process(delta: float) -> void:
 	if touchdown and moved > 0.0005:
 		# in-step: 지팡이 끝 반대쪽 발이 디딘다
 		var cane_right := cos(floorf(step_phase) * PI) > 0.0
-		_play_sound(sound_step, player.global_position + player.global_transform.basis.x * (-0.12 if cane_right else 0.12), -22)
+		_play_sound(_step_sound(), player.global_position + player.global_transform.basis.x * (-0.12 if cane_right else 0.12), -19)
 	if tutorial_active:
 		tut_walked += moved
 	var eye := lerpf(STAND_EYE, CROUCH_EYE, crouch_t)
@@ -1213,20 +1805,17 @@ func _physics_process(delta: float) -> void:
 		echo_gain = minf(echo_gain, clampf((cd - 2.5) / 6.0, 0.0, 1.0))
 	edge_material.set_shader_parameter("echo_gain", echo_gain)
 
-	var hint := ""
-	if not near_item.is_empty():
-		hint = _k("interact") + "  " + str(near_item["hint"]) + "   ·   "
-	if tutorial_active:
-		hint = "연습 %d/5   ·   " % mini(tut_step + 1, 5) + hint
-	status.text = hint + "%s 짚기 · %s 웅크리기 · %s 휴대폰 · %s 도움말" % [_k("cane_tap"), _k("crouch"), _k("phone"), _k("pause_game")]
+	use_prompt.text = "[%s]  %s" % [_k("interact"), near_item["hint"]] if not near_item.is_empty() and playing and not finished and not paused and not touch_open and not dlg_running else ""
+	status.text = "%s 짚기 · %s 웅크리기 · %s 휴대폰 길안내 · %s 일시정지·조작" % [_k("cane_tap"), _k("crouch"), _k("phone"), _k("pause_game")]
 	if replay:
 		status.text += " · %s 화면 %s" % [_k("toggle_view"), "끄기" if reveal_on else "보기"]
 
 	var outside := player.global_position.z > -62.5 and player.global_position.x < 40.0 and not tutorial_active
 	beacon_clock += delta
-	if beacon_clock > 4.5 and outside:
+	if beacon_clock > 4.5 and outside and player.global_position.distance_to(DOOR_POS) < BEACON_RANGE:
 		beacon_clock = 0
-		_play_sound(sound_beacon, DOOR_POS + Vector3(0,2.4,0), lerpf(-40.0, -8.0, echo_gain), 85)
+		_play_sound(sound_beacon, DOOR_POS + Vector3(0,2.4,0), lerpf(-30.0, -8.0, echo_gain), BEACON_RANGE)
+	_update_ambience(delta)
 	gps_clock += delta
 	if gps_clock > 15.0:
 		_reroll_gps()
@@ -1240,26 +1829,38 @@ func _story_checkpoints(noise_distance: float) -> void:
 	var p := player.global_position
 	var now_in_car := _player_in_car()
 	if now_in_car and not was_in_car and not finished:
-		_notify("엘리베이터 안이다. 버튼판은 들어온 문 쪽, 오른쪽 벽에 있다.\n칸 안 어디서든 %s로 손을 뻗어 버튼판을 더듬을 수 있다." % _k("interact"), 6)
+		_notify("엘리베이터 안이다. 버튼판은 오른쪽 벽에 있다.", 4)
+		if player_floor != TARGET_FLOOR:
+			_set_goal("버튼판에서 5층 누르기 (%s)" % _k("interact"))
 	was_in_car = now_in_car
 	if p.x > 40.0 or tutorial_active:
 		return
 	if _once("gate1", p.z < -13):
-		_notify("첫 가림막을 지났다. 점자블록이 다시 이어지는지 지팡이로 찾아보자.", 6)
+		_notify("나: 첫 가림막을 지났다. 점자블록이 이어지나?", 4)
 	elif _once("gate2", p.z < -26):
-		_notify("전화 속 목소리가 떠오른다. “천천히, 조심해서 오세요.”", 6)
+		_notify("나: 전화 속 말이 떠오른다. ‘천천히, 조심해서 오세요.’", 4)
 	elif _once("noise", noise_distance < 7.0):
-		_notify("발전기 소리가 골목을 가득 채운다.\n지팡이 소리의 울림도, 병원 안내음도 들리지 않는다. 지팡이 끝의 감각만 남았다.", 8)
+		_notify("발전기 소리 때문에 다른 소리가 들리지 않는다.\n나: 지팡이 끝에만 집중하자.", 6)
 	elif _once("side_road", p.z < -31.9 and p.z > -33.6 and absf(p.x) < 7.5):
-		_notify("발전기 소리가 등 뒤로 잦아들고, 엔진 소리가 옆으로 지나간다. 골목을 가로지르는 좁은 찻길이다.\n신호등이 없다. 차 소리가 멀어지고 조용해진 것을 확인하고 곧게 건너자.", 8)
+		_set_chapter(2)
+		_set_goal("차 소리가 멀어지면 곧게 건너기")
+		_notify("신호등 없는 찻길이다. 차 소리를 잘 듣자.", 5)
 	elif _once("side_crossed", p.z < SIDE_Z1 - 0.7 and p.z > -40.0 and absf(p.x) < 7.5):
-		_notify("건넜다. 발밑에 다시 단단한 보도가 느껴진다.", 4)
+		_set_goal("점자블록을 따라 큰길까지 가기")
+		_notify("나: 건넜다.", 2.5)
 	elif _once("road", p.z < -43.0):
-		_notify("차 소리가 왼쪽과 오른쪽에서 지나간다. 큰길이다.\n점형블록 바로 오른쪽에 신호기 기둥이 있다. 버튼을 눌러 보자 (%s)." % _k("interact"), 8)
+		_set_chapter(3)
+		_set_goal("오른쪽 신호기 기둥의 버튼 누르기 (%s)" % _k("interact"))
+		_notify("큰길이다. 차가 양쪽에서 빠르게 지나간다.", 4)
 	elif _once("crossed", p.z < -55.6):
-		_notify("건넜다. 병원 현관의 안내음이 바로 앞에서 들린다.", 5)
+		_set_chapter(4)
+		_set_goal("‘띵—동’ 소리 쪽으로 가서 병원 현관 찾기")
+		_notify("나: 건넜다! 앞에서 병원 안내음이 들린다.", 4)
 	elif _once("lobby", p.z < -63.2):
-		_notify("병원 로비. 밤이라 안내 데스크는 비어 있다.\n바닥의 점자블록이 안쪽으로 이어진다. 엘리베이터를 찾아 5층으로.", 8)
+		_set_goal("점자블록을 따라 엘리베이터 앞으로 가기")
+		_notify("병원 로비다. 밤이라 안내 데스크가 비어 있다.", 4)
+	elif _once("elev_hall", p.z < -73.6 and player_floor == 1):
+		_set_goal("오른쪽 벽의 호출 버튼 누르기 (%s)" % _k("interact"))
 
 func _once(key: String, condition: bool) -> bool:
 	if condition and not flags.has(key):
@@ -1458,7 +2059,7 @@ func _check_collisions() -> void:
 			away.y = 0
 			if away.length() > 0.01:
 				player.global_position += away.normalized() * 0.1
-			_notify("윽— 정강이를 무언가에 세게 부딪혔다. 무릎 높이의 낮은 볼라드다.\n걸으며 좌우로 짚을 때 지팡이가 그 위로 넘어가 버렸다. 의심되면 %s로 발 앞을 직접 짚어 보자." % _k("tap"), 6)
+			_notify("윽— 낮은 볼라드에 정강이를 부딪혔다.\n지팡이가 그 위로 넘어갔다. 의심되면 %s로 발 앞을 짚자." % _k("tap"), 6)
 			return
 		if label != "" and absf(c.get_normal().y) < 0.5 and bump_cooldown <= 0:
 			bump_cooldown = 1.4
@@ -1484,7 +2085,7 @@ func _paving_feedback(surface: String) -> void:
 		off_paving_taps = 0
 		if not on_paving_msg:
 			on_paving_msg = true
-			_notify("지팡이 끝에 길게 솟은 줄무늬가 느껴진다. 점자블록이다. 이 줄을 따라가면 된다.", 6)
+			_notify("줄무늬가 느껴진다. 점자블록이다!", 3)
 		elif surface == "warning":
 			if p.z < -45.5 and p.z > -47.5:
 				_notify("오돌토돌한 점형블록 — 여기서 길이 끝난다. 앞은 차도다.", 4, true)
@@ -1500,7 +2101,7 @@ func _paving_feedback(surface: String) -> void:
 			was_on_paving = false
 			if p.z < -26.5 and p.z > -31.5 and not paving_lost_msg:
 				paving_lost_msg = true
-				_notify("점자블록이 갑자기 끊겼다. 공사하면서 뜯어낸 것 같다.\n여기서부터는 어디로 가야 하지?", 7)
+				_notify("점자블록이 끊겼다. 공사로 뜯어낸 것 같다.\n어디로 가야 하지? (%s: 휴대폰 길안내)" % _k("phone"), 6)
 			elif p.z > -46.0:
 				_notify("점자블록을 놓쳤다. 좌우를 짚으며 다시 찾아보자.", 3.5, true)
 
@@ -1590,7 +2191,7 @@ func _signal_process(delta: float) -> void:
 					_notify("양쪽 차 소리가 멎었다. 건너편에서 ‘뚜르르’ 유도음 — 녹색 신호다.", 4)
 				else:
 					flags["broken_green"] = true
-					_notify("양쪽 차 소리가 멎고, 멈춰 선 엔진만 낮게 웅웅거린다.\n건너편 기둥에서 ‘뚜르르’ 유도음이 들린다. 녹색 신호다. 유도음 쪽으로 곧게 건너자.", 7)
+					_notify("차들이 멈췄다. 건너편에서 ‘뚜르르’ — 녹색 신호다!\n소리 쪽으로 곧게 건너자.", 6)
 			sig_requested = false
 		elif not ped_green and road_now:
 			_notify("신호가 바뀌었다! 차들이 출발한다.", 4)
@@ -1617,12 +2218,12 @@ func _press_signal() -> void:
 	_play_sound(sound_click, pole + Vector3(0,1.1,0), -6)
 	if not _pole_works(pole):
 		_play_sound(sound_knock, pole + Vector3(0,1.1,0), -22)
-		var text := "딸깍. …버튼을 눌러도 아무 안내가 나오지 않는다. 버튼이 헐겁게 덜걱거린다.\n이 신호기는 고장 났다."
+		_set_goal("차들이 멈추고 ‘뚜르르’ 소리가 나면 건너기")
 		if flags.has("broken_known"):
-			_notify(text + " 차 소리와 건너편 유도음으로 녹색 신호를 알아내야 한다.", 5)
+			_notify("딸깍… 역시 안내가 없다. 고장이다.", 3)
 		else:
 			flags["broken_known"] = true
-			_notify(text + "\n차 소리를 들어 보자. 양쪽 차들이 멈춰 서고, 건너편 기둥에서 ‘뚜르르’ 유도음이 들리면 녹색 신호다.", 9)
+			_notify("딸깍… 버튼을 눌러도 아무 안내가 없다. 신호기가 고장 났다.\n차들이 멈추고 건너편에서 ‘뚜르르’ 소리가 나면 녹색이다.", 8)
 		return
 	if ped_green:
 		_say("녹색 신호입니다. 남은 시간 %d초. 건너가십시오." % int(sig_clock), 5)
@@ -1646,6 +2247,7 @@ func _red_light_entry() -> void:
 			best = d
 			horn_at = b.position + Vector3(0, 1, 0)
 	count_honk += 1
+	_play_sound(sound_brake, horn_at + Vector3(0, -0.6, 0), 6, 45)
 	_play_sound(sound_horn, horn_at, 2)
 	_play_sound(sound_horn, horn_at, 0)
 	shake = maxf(shake, 0.35)
@@ -1667,9 +2269,9 @@ func _red_light_entry() -> void:
 	tw2.tween_property(fade, "color:a", 0.0, 0.6)
 	await tw2.finished
 	if road_side > 0:
-		_notify("놀란 가슴을 진정시키고 횡단보도 앞으로 물러섰다.\n빨간 신호였다. 이쪽 신호기는 고장이니, 양쪽 차 소리가 멎고 건너편 유도음이 들릴 때까지 기다리자.", 8)
+		_notify("빨간 신호였다. 횡단보도 앞으로 물러섰다.\n차들이 멈추고 ‘뚜르르’ 소리가 날 때까지 기다리자.", 7)
 	else:
-		_notify("놀란 가슴을 진정시키고 횡단보도 앞으로 물러섰다.\n빨간 신호에는 건너지 않는다. 기둥의 버튼(%s)을 누르고 녹색 신호 안내를 기다리자." % _k("interact"), 7)
+		_notify("빨간 신호였다. 횡단보도 앞으로 물러섰다.\n기둥의 버튼(%s)을 누르고 녹색 안내를 기다리자." % _k("interact"), 7)
 	helping = false
 	red_returning = false
 
@@ -1755,7 +2357,8 @@ func _spawn_car(lane: int) -> void:
 	b.add_child(_outline_mesh(parts, 0.8))
 	var engine := AudioStreamPlayer3D.new()
 	engine.stream = sound_engine
-	engine.volume_db = -4.0
+	engine.volume_db = -7.0
+	engine.pitch_scale = randf_range(0.9, 1.1)
 	engine.unit_size = 4.0
 	engine.max_distance = 40.0
 	engine.position.y = 0.6
@@ -1801,6 +2404,8 @@ func _elevator_process(delta: float) -> void:
 				car_timer = maxf(car_timer, 2.0)
 			if car_timer <= 0.0:
 				car_state = "closing"
+				if car_floor == player_floor:
+					_play_sound(sound_slide_close, Vector3(_car_location_x(car_floor), 1.2, -75.2), -10)
 				if _player_in_car():
 					_say("문이 닫힙니다.", 2)
 		"closing":
@@ -1819,6 +2424,15 @@ func _elevator_process(delta: float) -> void:
 				else:
 					car_timer = 2.0
 	_update_doors()
+	# 엘리베이터가 움직이는 동안: 안에서는 가까이, 밖에서는 승강로 너머로 웅— 하고 들린다
+	if hum_player and hum_player.stream:
+		var moving := car_state == "moving"
+		hum_player.position = Vector3(_car_location_x(player_floor), 1.5, -76.4)
+		hum_player.volume_db = -8.0 if riding else -16.0
+		if moving and not hum_player.playing:
+			hum_player.play()
+		elif not moving and hum_player.playing:
+			hum_player.stop()
 
 func _depart() -> void:
 	var target := car_queue[0]
@@ -1847,12 +2461,18 @@ func _open_doors(announce: bool) -> void:
 	var at := Vector3(_car_location_x(car_floor), 2.2, -75.2)
 	# 올라가는 칸은 한 번, 내려가는 칸은 두 번 울린다.
 	_play_sound(sound_ding, at, -6)
+	get_tree().create_timer(0.5).timeout.connect(func(): _play_sound(sound_slide_open, at + Vector3(0, -1.0, 0), -10))
 	if car_dir < 0:
 		get_tree().create_timer(0.4).timeout.connect(func(): _play_sound(sound_ding, at, -6))
 	if announce or _player_in_car():
 		_say("%d층입니다. 문이 열립니다." % car_floor, 3.5)
 	else:
 		_notify("띵— 엘리베이터 문이 열리는 소리.", 3)
+	if announce and car_floor == TARGET_FLOOR:
+		get_tree().create_timer(3.2).timeout.connect(func():
+			_set_chapter(5)
+			_set_goal("문 옆 명패를 더듬어 503호 찾기 (%s)" % _k("interact"))
+			_notify("5층이다. 문마다 옆에 점자 명패가 있다.", 4))
 
 func _update_doors() -> void:
 	var open_lobby := door_t if car_floor == 1 and car_state != "moving" else 0.0
@@ -1879,6 +2499,7 @@ func _call_elevator(going_up: bool) -> void:
 	if not car_queue.has(player_floor):
 		car_queue.append(player_floor)
 	_notify("버튼을 눌렀다. 엘리베이터가 오는 소리를 기다린다…", 3)
+	_set_goal("문이 열리면 엘리베이터 타기")
 
 func _car_button(id: String) -> void:
 	_play_sound(sound_click, player.global_position + Vector3(0.5, 1.1, 0), -8)
@@ -1889,6 +2510,8 @@ func _car_button(id: String) -> void:
 				_open_doors(false)
 		elif not car_queue.has(n):
 			car_queue.append(n)
+		if n == TARGET_FLOOR:
+			_set_goal("5층에 도착할 때까지 기다리기")
 	elif id == "open":
 		if car_state == "closing" or (car_state == "idle" and car_floor == player_floor):
 			car_state = "opening"
@@ -1898,7 +2521,8 @@ func _car_button(id: String) -> void:
 		if car_state == "open":
 			car_timer = 0.0
 	elif id == "alarm":
-		_say("관리실입니다. 무슨 일이신가요? …괜찮으시면 원하는 층 버튼을 눌러 주세요.", 5)
+		_notify("관리실: “관리실입니다. 무슨 일이신가요? …괜찮으시면 원하는 층 버튼을 눌러 주세요.”", 5)
+		_speak("관리실입니다. 무슨 일이신가요? 괜찮으시면 원하는 층 버튼을 눌러 주세요.", "elder")
 
 # ================================================================ hands: buttons & plates
 
@@ -1927,7 +2551,12 @@ func _interact() -> void:
 		return
 	var kind := str(near_item["kind"])
 	if kind == "tut_door":
-		_tut_press_door()
+		if tut_exit_open:
+			return
+		if tutorial_active and tut_step < 4:
+			_tut_press_door()
+		else:
+			_open_touch("tut", near_item)
 	elif kind == "hosp_door":
 		_push_hosp_door()
 	elif kind == "signal":
@@ -1947,12 +2576,19 @@ func _num_braille(n: int) -> String:
 
 func _open_touch(kind: String, item: Dictionary) -> void:
 	touch_open = true
+	if goal_box.visible:
+		objective.set_meta("before_touch", [objective.text, goal_tag.text])
+	_set_goal("마우스로 천천히 훑어 점자 읽기 · 클릭으로 누르기", "손끝")
 	touch_kind = kind
 	touch_items.clear()
 	touch_hover = -1
 	touch_dwell = 0.0
 	var c := Vector2(640, 350)
-	if kind == "call":
+	if kind == "tut":
+		touch_title = "공동현관 버튼판"
+		touch_items.append({"pos": c + Vector2(-70, -20), "braille": BR_OPEN, "text": "열림", "id": "open", "button": true})
+		touch_items.append({"pos": c + Vector2(70, -20), "braille": BR_CLOSE, "text": "닫힘", "id": "close", "button": true})
+	elif kind == "call":
 		touch_title = "엘리베이터 호출 버튼"
 		touch_items.append({"pos": c + Vector2(-90, -150), "braille": BR_ELEVATOR, "text": "엘리베이터", "id": ""})
 		touch_items.append({"pos": c + Vector2(-40, -105), "braille": _num_braille(player_floor) + BR_FLOOR, "text": "%d층" % player_floor, "id": ""})
@@ -1984,6 +2620,11 @@ func _open_touch(kind: String, item: Dictionary) -> void:
 
 func _close_touch() -> void:
 	touch_open = false
+	if objective.has_meta("before_touch"):
+		var prev: Array = objective.get_meta("before_touch")
+		objective.remove_meta("before_touch")
+		if objective.text == "마우스로 천천히 훑어 점자 읽기 · 클릭으로 누르기":
+			_set_goal(prev[0], prev[1])
 	touch_view.visible = false
 	aim.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -2014,7 +2655,14 @@ func _press_touch() -> void:
 	if not item.get("button", false):
 		return
 	var id := str(item["id"])
-	if touch_kind == "call":
+	if touch_kind == "tut":
+		_play_sound(sound_click, player.global_position + Vector3(0.5, 1.1, -0.4), -6)
+		if id == "open":
+			_close_touch()
+			_tut_press_door()
+		else:
+			_notify("‘닫힘’ 버튼이다. 옆의 ‘열림’을 찾아보자.", 3)
+	elif touch_kind == "call":
 		_call_elevator(id == "up")
 		_close_touch()
 	elif touch_kind == "car":
@@ -2079,11 +2727,10 @@ func _draw_touch() -> void:
 	touch_view.draw_string(ui_font, c + Vector2(-210, -224), "마우스로 천천히 훑어 점자 읽기 · 클릭: 누르기 · %s / %s: 손 떼기" % [_k("interact"), _k("pause_game")], HORIZONTAL_ALIGNMENT_LEFT, 420, 13, Color(0.42, 0.42, 0.42))
 
 func _knock(room: int) -> void:
-	_play_sound(sound_knock, player.global_position + Vector3(0, 1.3, -0.6), -2)
+	_play_sound(sound_door_knock, player.global_position + Vector3(0, 1.3, -0.6), -2)
 	if player_floor == TARGET_FLOOR and room == TARGET_ROOM:
 		_close_touch()
-		_notify("똑, 똑.\n“들어오세요.”", 3)
-		get_tree().create_timer(2.2).timeout.connect(_finish)
+		get_tree().create_timer(0.8).timeout.connect(_finish)
 	else:
 		_notify("똑, 똑… 대답이 없다. %d호. 여기가 아니다." % (player_floor * 100 + room), 3.5)
 
@@ -2112,57 +2759,230 @@ func _update_marks(delta: float) -> void:
 func _reroll_gps() -> void:
 	gps_clock = 0.0
 	var angle := randf() * TAU
-	gps_error = Vector2(cos(angle), sin(angle)) * randf_range(3.0, 9.0)
+	gps_error = Vector2(cos(angle), sin(angle)) * randf_range(1.0, 3.0)
+
+## 휴대폰 길안내 (v0.4.7): 실제 보행 내비처럼 "약 10미터 앞에서 우회전입니다"처럼 다음 할 일을 알려 준다.
+## 경로는 점자블록이 깔린 길. 밖에서는 위치 오차(1~3m)가 섞인다.
+const ROUTE_MAIN := [Vector2(0, 4.5), Vector2(0, -7), Vector2(4.6, -7), Vector2(4.6, -18.5), Vector2(-5.2, -18.5),
+	Vector2(-5.2, -31.5), Vector2(4.6, -31.5), Vector2(4.6, -44.5), Vector2(0, -44.5), Vector2(0, -62.0)]
+const ROUTE_EVENTS_MAIN := [[Vector2(4.6, -33.0), "신호등 없는 찻길입니다. 차 소리를 확인하고 건너세요"],
+	[Vector2(0, -46.3), "횡단보도입니다"]]
+
+
+func _route_tutorial() -> Array:
+	var x := TUT_X
+	return [Vector2(x - 1, 4.2), Vector2(x - 1, -2.5), Vector2(x + 1, -2.5), Vector2(x + 1, -14.0), Vector2(x, -14.0), Vector2(x, -15.6)]
+
+
+func _nav_line(pos: Vector2, facing: Vector2, route: Array, events: Array, dest: String) -> String:
+	# 1. 경로 위에서 가장 가까운 곳과, 출발점부터 그곳까지 거리
+	var best_d := INF
+	var best_s := 0.0
+	var best_seg := 0
+	var best_pt := Vector2.ZERO
+	var acc := 0.0
+	var cum: Array[float] = [0.0]
+	for i in range(route.size() - 1):
+		var a: Vector2 = route[i]
+		var b: Vector2 = route[i + 1]
+		var ab := b - a
+		var t := clampf((pos - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		var pt := a + ab * t
+		var d := pos.distance_to(pt)
+		if d < best_d - 0.01:
+			best_d = d
+			best_s = acc + ab.length() * t
+			best_seg = i
+			best_pt = pt
+		acc += ab.length()
+		cum.append(acc)
+	if best_d > 4.0:
+		var to := best_pt - pos
+		var om := mini(maxi(int(round(to.length())), 5), 30)
+		nav_parts = ["경로를 벗어났습니다.", "%d시 방향" % _clock(facing, to), "약 %d미터에 경로가 있습니다." % om]
+		return "경로를 벗어났습니다. %d시 방향 약 %d미터에 경로가 있습니다." % [_clock(facing, to), om]
+	# 2. 앞으로 할 일: 꺾는 곳, 찻길·횡단보도, 목적지
+	var acts: Array = []
+	for i in range(1, route.size() - 1):
+		var din: Vector2 = route[i] - route[i - 1]
+		var dout: Vector2 = route[i + 1] - route[i]
+		var cross := din.x * dout.y - din.y * dout.x
+		acts.append([cum[i], "우회전입니다" if cross > 0 else "좌회전입니다"])
+	for e in events:
+		acts.append([_route_s(e[0], route, cum), e[1]])
+	acts.append([acc, dest])
+	acts.sort_custom(func(x, y): return x[0] < y[0])
+	var nxt: Array = acts[-1]
+	for act in acts:
+		if act[0] > best_s + 0.8:
+			nxt = act
+			break
+	var dist: float = nxt[0] - best_s
+	var seg_dir: Vector2 = (route[best_seg + 1] - route[best_seg]).normalized()
+	var lead := ""
+	var hour := _clock(facing, seg_dir)
+	if hour != 12:
+		lead = "%d시 방향으로 " % hour
+	nav_parts = [] if lead == "" else [lead.strip_edges()]
+	if dist < 4.5:
+		nav_parts += ["잠시 후", "%s." % nxt[1]]
+		return "%s잠시 후 %s." % [lead, nxt[1]]
+	var m := int(round(dist)) if dist < 10.0 else mini(int(round(dist / 5.0) * 5), 80)
+	nav_parts += ["약 %d미터 직진 후" % m, "%s." % nxt[1]]
+	return "%s약 %d미터 직진 후 %s." % [lead, m, nxt[1]]
+
+
+func _route_s(p: Vector2, route: Array, cum: Array) -> float:
+	var best := INF
+	var s_at := 0.0
+	for i in range(route.size() - 1):
+		var a: Vector2 = route[i]
+		var ab: Vector2 = route[i + 1] - a
+		var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		var d := p.distance_to(a + ab * t)
+		if d < best:
+			best = d
+			s_at = cum[i] + ab.length() * t
+	return s_at
+
+
+## 바라보는 방향 기준 시계 방향 (12시 = 앞)
+func _clock(facing: Vector2, to: Vector2) -> int:
+	var ang := rad_to_deg(facing.angle_to(to))
+	var hour := int(round(ang / 30.0))
+	if hour <= 0:
+		hour += 12
+	return hour
+
 
 func _phone_guide() -> void:
 	if gps_cooldown > 0 and not (tutorial_active and tut_step == 3):
 		return
 	gps_cooldown = 3.0
+	var f3 := -player.global_transform.basis.z
+	var facing := Vector2(f3.x, f3.z).normalized()
+	var pos := Vector2(player.global_position.x, player.global_position.z)
+	var line := ""
 	if tutorial_active:
-		var tline := "현재 위치는 집 앞입니다. 목적지까지 약 70미터, 12시 방향입니다."
-		_notify("휴대폰 음성 안내: “%s”\n(실제 휴대폰 보행 안내처럼 대략적인 거리와 시계 방향으로만 알려 준다)" % tline, 6)
-		_speak(tline)
+		line = _nav_line(pos, facing, _route_tutorial(), [], "공동현관입니다")
 		if tut_step == 3:
 			get_tree().create_timer(2.5).timeout.connect(func(): _tut_advance(4))
+	elif player.global_position.z < -62.5 or player.global_position.x > 40.0:
+		_notify("휴대폰 음성 안내: “실내에서는 길안내를 할 수 없습니다.”", 3)
+		_speak("실내에서는 길안내를 할 수 없습니다.", "nav")
 		return
-	if player.global_position.z < -62.5 or player.global_position.x > 40.0:
-		_say("실내에서는 위치 안내를 할 수 없습니다.", 3)
-		return
-	var guess := DOOR_POS + Vector3(gps_error.x, 0, gps_error.y)
-	var to_goal := guess - player.global_position
-	var local_goal := player.global_transform.basis.inverse() * to_goal
-	var bearing := rad_to_deg(atan2(local_goal.x, -local_goal.z))
-	var hour := int(round(bearing / 30.0))
-	if hour <= 0:
-		hour += 12
-	var meters := int(round(Vector2(to_goal.x, to_goal.z).length() / 5.0) * 5)
-	var line := "목적지까지 약 %d미터, %d시 방향입니다." % [maxi(meters, 5), hour]
-	_notify("휴대폰 음성 안내: “%s”\n(건물 사이 골목에서는 위치 오차가 수 미터에 이른다)" % line, 5)
-	_speak(line)
+	else:
+		line = _nav_line(pos + gps_error, facing, ROUTE_MAIN, ROUTE_EVENTS_MAIN, "목적지인 민들레병원 입구입니다")
+	_notify("휴대폰 음성 안내: “%s”" % line, 5)
+	_speak_parts(nav_parts, "nav", line)
 
 func _say(line: String, duration: float) -> void:
 	_notify("(음성 안내) “%s”" % line, duration)
-	_speak(line)
+	_speak(line, "announce")
 
-func _speak(line: String) -> void:
-	Settings.speak(line)
+## 말하기. 녹음해 둔 목소리 파일(sounds/voices/<md5>.ogg)이 있으면 그것을, 없으면 운영체제 TTS를 역할에 맞게.
+func _speak(line: String, role := "announce") -> void:
+	spoken_msg = true
+	voice_seq_id += 1
+	var key := ("%s|%s" % [role, line]).md5_text()
+	var path := "res://sounds/voices/%s.ogg" % key
+	if ResourceLoader.exists(path):
+		if voice_player == null:
+			voice_player = AudioStreamPlayer.new()
+			add_child(voice_player)
+		DisplayServer.tts_stop()
+		voice_player.stream = load(path)
+		voice_player.volume_db = linear_to_db(float(Settings.get_value("tts_volume")) / 100.0) + 4.0
+		voice_player.play()
+		return
+	Settings.speak_as(line, role)
+
+
+func _stop_voice() -> void:
+	voice_seq_id += 1
+	DisplayServer.tts_stop()
+	if voice_player:
+		voice_player.stop()
+
+
+func _speaking() -> bool:
+	return (voice_player != null and voice_player.playing) or DisplayServer.tts_is_speaking()
+
+
+const VOICE_OF := {"간호사": "female", "아버지": "elder", "경비 아저씨": "guard", "지나가던 사람": "male", "휴대폰": "nav"}
+
+
+## 조각을 이어서 말한다 (길안내처럼 숫자가 바뀌는 문장). 조각 녹음이 하나라도 없으면 운영체제 TTS로 통째로.
+func _speak_parts(parts: Array, role: String, whole: String) -> void:
+	var streams: Array[AudioStream] = []
+	for part in parts:
+		var path := "res://sounds/voices/%s.ogg" % ("%s|%s" % [role, part]).md5_text()
+		if not ResourceLoader.exists(path):
+			_speak(whole, role)
+			return
+		streams.append(load(path))
+	spoken_msg = true
+	DisplayServer.tts_stop()
+	if voice_player == null:
+		voice_player = AudioStreamPlayer.new()
+		add_child(voice_player)
+	voice_seq_id += 1
+	var my_id := voice_seq_id
+	voice_player.volume_db = linear_to_db(float(Settings.get_value("tts_volume")) / 100.0) + 4.0
+	for st in streams:
+		if my_id != voice_seq_id:
+			return
+		voice_player.stream = st
+		voice_player.play()
+		await voice_player.finished
 
 func _find_tts_voice() -> void:
 	tts_voice = Settings.tts_voice
 
 ## 자막을 띄운다. low: 지팡이 접촉처럼 가벼운 안내 — 더 중요한 안내가 떠 있으면 덮지 않는다.
+## 여러 줄짜리 안내는 한 번에 띄우지 않고 한 줄씩 이어서 보여 준다 (v0.4.7, 대화형).
+## 계속 떠 있어야 하는 안내(연습 단계, 도움 묻기 등 60초 이상)는 그대로 한 번에.
 func _notify(text: String, duration: float, low := false) -> void:
-	if low and not message_low and message_ttl > 1.2 and message.text != "":
+	if low and (not seq_queue.is_empty() or (not message_low and message_ttl > 1.2 and message.text != "")):
 		return
+	if not low and spoken_msg and _speaking() and duration < 60.0 and message.text != "":
+		# 앞의 말이 아직 나오는 중: 끊지 않고 뒤에 잇는다
+		for part in text.split("\n", false):
+			seq_queue.append([part, maxf(2.6, duration / maxf(text.count("\n") + 1, 1))])
+		return
+	seq_queue.clear()
+	var parts := text.split("\n", false)
+	if parts.size() > 1 and duration < 60.0 and not low:
+		var total := 0
+		for part in parts:
+			total += part.length()
+		for i in range(1, parts.size()):
+			seq_queue.append([parts[i], maxf(2.6, duration * parts[i].length() / float(total) + 0.8)])
+		_show_line(parts[0], maxf(2.6, duration * parts[0].length() / float(total) + 0.8), low)
+	else:
+		_show_line(text, duration, low)
+
+
+const SPEAKERS := [["지나가던 사람: ", "지나가던 사람"], ["나: ", "나"], ["관리실: ", "관리실"], ["간호사: ", "간호사"], ["경비 아저씨: ", "경비 아저씨"],
+	["휴대폰 음성 안내: ", "휴대폰 음성 안내"], ["(음성 안내) ", "음성 안내"]]
+
+
+func _show_line(text: String, duration: float, low := false) -> void:
 	message_low = low
+	spoken_msg = false
 	var body_text := text
 	speaker_label.visible = false
-	for pre in [["지나가던 사람: ", "지나가던 사람"], ["나: ", "나"], ["휴대폰 음성 안내: ", "휴대폰 음성 안내"], ["(음성 안내) ", "음성 안내"]]:
+	for pre in SPEAKERS:
 		if text.begins_with(pre[0]):
 			speaker_label.text = pre[1]
 			speaker_label.visible = true
 			body_text = text.substr(str(pre[0]).length())
 			break
+	if speaker_label.visible and speaker_label.text in ["간호사", "경비 아저씨"]:
+		_speak(body_text.replace("“", "").replace("”", ""), VOICE_OF[speaker_label.text])
+	if message.text != body_text:
+		message.visible_ratio = 0.0
+		create_tween().tween_property(message, "visible_ratio", 1.0, clampf(body_text.length() / 55.0, 0.15, 0.9))
 	message.text = body_text
 	message_ttl = duration
 
@@ -2195,43 +3015,43 @@ func _finish() -> void:
 		var e: AudioStreamPlayer3D = car["engine"]
 		e.stop()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	objective.hide()
+	seq_queue.clear()
+	if hum_player:
+		hum_player.stop()
+	panel.hide()
+	await _run_script(ENDING)
+	panel.show()
 	story_page = 0
 	_show_ending_page()
 
 func _show_ending_page() -> void:
-	var titles := ["01  /  503호", "02  /  목소리", "03  /  잔향", "04  /  함께 걷는 법"]
+	var titles := ["오늘 걸어온 길", "함께 걷는 법"]
 	var record := "걸린 시간  %d분 %02d초\n지팡이에 걸린 장애물  %d번 · 머리를 부딪힌 횟수  %d번 · 다리를 부딪힌 횟수  %d번\n경적  %d번 · 차가 바짝 다가온 순간  %d번 · 닫히는 문에 부딪힌 횟수  %d번\n도움을 받은 횟수  %d번 · 도움을 사양한 횟수  %d번" % [int(elapsed)/60, int(elapsed)%60, count_contacts, count_head, count_knee, count_honk, count_close, count_door, count_help, count_refused]
 	var pages := [
-		"문 옆 명패의 점자를 손끝으로 한 번 더 확인하고, 문을 두드렸다.\n\n“들어오세요.”\n\n소독약 냄새 사이로, 익숙한 목소리가 들린다.",
-		"손을 뻗자, 거칠고 따뜻한 손이 잡힌다.\n\n“왔니?”\n“응. 나 왔어.”\n\n오는 길에 하고 싶던 말은 많았는데,\n그 짧은 대답이면 충분했다.",
-		("보이지 않는 길에도, 돌아갈 곳은 있었다.\n\nDANDELION — 끝\n\n" + record + "\n\n"
-			+ "점자블록 위의 킥보드, 머리 높이의 간판, 뜯겨 나간 점자블록,\n"
-			+ "지팡이를 넘어서는 낮은 볼라드, 신호등 없는 골목길, 손끝으로 느낄 수 없는 횡단보도의 흰 칠,\n"
-			+ "버튼 위 손톱만 한 점자 — 모두 누군가에게는 매일의 길입니다.\n\n오늘 길에서 겪은 불편은 눈이 아니라 길이 만든 것이었습니다."),
-		("이 길을 매일 걷는 이웃과 함께하는 방법\n\n"
-			+ "길 위에서\n"
-			+ "· 점자블록 비워 두기 — 점자블록은 시각장애인의 눈입니다. 장애물들을 그 위에 두지 마세요.\n"
-			+ "· 보행에 위험한 곳 적극적으로 신고하기 — 고장 난 음향신호기나 머리 높이의 장애물처럼 지팡이로 알 수 없는 위험을 보면 관리 기관에 알려 주세요.\n\n"
+		("보이지 않는 길에도, 돌아갈 곳은 있었다.\n\n" + record + "\n\n"
+			+ "오늘 겪은 불편은 눈이 아니라 길이 만든 것이었습니다."),
+		("길 위에서\n"
+			+ "· 점자블록 위에 물건을 두지 않기\n"
+			+ "· 고장 난 음향신호기, 머리 높이 장애물은 신고하기\n\n"
 			+ "마주쳤을 때\n"
-			+ "· 문은 상대가 다 지나갈 때까지 잡아 주기 — 문이 닫히는 것을 볼 수 없어, 공공장소에서 부딪히는 사고가 잦습니다.\n"
-			+ "· 안내견은 건드리지 않기 — 안내견은 일하는 중입니다. 만지거나, 부르거나, 사진을 찍지 마세요.\n\n"
+			+ "· 문은 다 지나갈 때까지 잡아 주기\n"
+			+ "· 안내견은 만지거나 부르지 않기\n\n"
 			+ "도움을 드릴 때\n"
-			+ "· 도움 의사 묻기 — “도와드릴까요?”라고 먼저 묻고, 괜찮다고 하면 물러나 주세요.\n"
-			+ "· 팔꿈치 내어 주기 — 도움 대상자를 잡아끌거나 뒤에서 밀지 말고, 팔꿈치를 내어준 후 반 걸음 앞에서 걸어 주세요.\n"
-			+ "· 주변 상황 알려 주기 — “앞에 계단이 있어요”처럼 주변 상황을 전해 주세요. 도움 받는 입장에서 안심하고 따라갈 수 있습니다.\n"
-			+ "· 길을 알려 줄 땐 최대한 구체적으로 알려 주기 — “저기” 대신 “오른쪽으로 다섯 걸음, 편의점 앞이에요.”\n"
-			+ "· 도움을 드린 후 떠날 때 말하기 — 말 없이 사라지면, 잠시 자리를 비운 건지 아예 떠나간 건지 알기 어렵습니다.\n\n"
-			+ "작은 배려가 끊긴 길을 다시 잇습니다.\n\n"
-			+ "이 작품의 윤곽선은 허구적 시각화이며, 실제 경험은 사람마다 다릅니다."),
+			+ "· “도와드릴까요?” 먼저 묻기\n"
+			+ "· 팔꿈치를 내어 주고 반 걸음 앞에서 걷기\n"
+			+ "· “오른쪽으로 다섯 걸음”처럼 구체적으로 말하기\n"
+			+ "· 떠날 때는 말하고 떠나기\n\n"
+			+ "실제 감각의 재현이 아닌 허구적 시각화이며, 실제 경험은 사람마다 다릅니다."),
 	]
 	title.text = titles[story_page]
 	body.text = pages[story_page]
-	action.text = "처음부터 다시 걷기" if story_page == 3 else "계속"
+	action.text = "처음부터 다시 걷기" if story_page == 1 else "계속"
 	# 마지막 쪽에서만: 실제 거리 화면을 켜고 끌 수 있는 다시보기
 	skip_button.text = "다시보기 (화면 보기)"
-	skip_button.visible = story_page == 3
+	skip_button.visible = story_page == 1
 	settings_button.visible = false
-	menu_button.visible = story_page == 3
+	menu_button.visible = story_page == 1
 
 # ================================================================ audio
 
@@ -2245,7 +3065,7 @@ func _start_noise() -> void:
 	add_child(noise_player)
 	noise_player.play()
 
-func _play_sound(stream: AudioStreamWAV, point: Vector3, volume: float, max_range: float = 25.0) -> void:
+func _play_sound(stream: AudioStream, point: Vector3, volume: float, max_range: float = 25.0) -> void:
 	var speaker := AudioStreamPlayer3D.new()
 	speaker.stream = stream
 	speaker.position = point
@@ -2327,6 +3147,25 @@ func _make_sound(frequency: float, duration: float, kind: int) -> AudioStreamWAV
 				low = low * 0.92 + rng.randf_range(-1,1) * 0.08
 				wave = sin(TAU * (frequency + 140.0 * t) * t) * 0.35 + low * 2.5
 				envelope = minf(t * 30.0, 1.0) * exp(-t * 5.0)
+			15:
+				# 끼익: 타이어가 미끄러지는 높은 마찰음 (떨리며 조금씩 낮아진다)
+				var fb := frequency * (1.0 - 0.22 * t / duration) * (1.0 + 0.02 * sin(TAU * 23.0 * t) + 0.01 * sin(TAU * 61.0 * t))
+				low = low * 0.5 + rng.randf_range(-1,1) * 0.5
+				var rough := 0.75 + 0.25 * sin(TAU * 13.0 * t + rng.randf() * 0.3)
+				wave = (sin(TAU * fb * t) * 0.55 + sin(TAU * fb * 2.0 * t) * 0.18 + sin(TAU * fb * 3.0 * t) * 0.08) * rough + low * 0.28
+				envelope = minf(t * 30.0, 1.0) * clampf((duration - t) * 3.0, 0.0, 1.0) * 1.3
+			16:
+				# 휴대폰 벨소리: 마림바 같은 짧은 음 여덟 개
+				var notes := [1047.0, 1319.0, 1568.0, 1319.0, 1047.0, 1319.0, 1568.0, 2093.0]
+				var nt := fmod(t, 1.0)
+				var idx := int(nt / 0.11)
+				if idx < notes.size():
+					var lt2 := nt - idx * 0.11
+					var nf: float = notes[idx]
+					wave = sin(TAU * nf * lt2) * 0.6 + sin(TAU * nf * 4.0 * lt2) * 0.08 * exp(-lt2 * 40.0)
+					envelope = exp(-lt2 * 14.0)
+				else:
+					wave = 0.0
 		var sample := int(clampf(wave * envelope * 0.65,-1,1) * 32767)
 		data.encode_s16(i * 2, sample)
 	var stream := AudioStreamWAV.new()
@@ -2480,7 +3319,7 @@ func _build_tutorial() -> void:
 	tut_door_nodes.append(door)
 	# 열림 버튼 (문 오른쪽 벽)
 	_box(Vector3(x + 1.97, 1.1, -15.6), Vector3(0.04, 0.22, 0.16), "", 0.0, true, false)
-	interactables.append({"pos": Vector3(x + 1.3, 0, -15.3), "r": 1.5, "kind": "tut_door", "hint": "공동현관 열림 버튼 누르기"})
+	interactables.append({"pos": Vector3(x + 1.3, 0, -15.3), "r": 1.5, "kind": "tut_door", "hint": "공동현관 버튼판 더듬기"})
 	# 머리 높이 배관 (웅크리기 연습)
 	_box(Vector3(x, 1.55, TUT_BEAM_Z), Vector3(4.0, 0.14, 0.14), "tut_beam", 0.0, true, true, true)
 	# 점자블록: 집 앞 → 꺾임 → 복도 → 공동현관 앞 점형블록
@@ -2509,33 +3348,50 @@ func _start_tutorial() -> void:
 	player.global_position = Vector3(TUT_X - 1.0, 0.05, 3.4)
 	player.rotation.y = 0.0
 	step_phase = 0.0
+	_set_goal("")
+	# 처음 튜토리얼을 마치기 전에는 대화도 건너뛸 수 없다
+	await _run_script(TUT_INTRO, false, bool(Settings.get_value("visual_walk_tutorial_cleared")))
+	_set_chapter(0)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_tut_prompt()
 
 
-const TUT_PROMPTS := [
-	"[연습 1/5] 아파트 1층 복도. 현관을 나서기 전에 지팡이 감각을 익히자.\n%s로 걸어 보자. 걸으면 지팡이가 걸음에 맞춰 좌우를 번갈아 짚는다.",
-	"[연습 2/5] 발밑의 노란 점자블록을 따라가자. 지팡이 끝이 줄무늬를 스치면 ‘드르륵’ 소리가 난다.\n꺾이는 곳의 오돌토돌한 점형블록에서 방향을 바꾸자.",
-	"[연습 3/5] 경비 아저씨가 “복도 중간에 배관이 낮게 내려와 있어요, 머리 조심하세요” 하셨다.\n머리 높이는 지팡이로 알 수 없다. %s를 누른 채 몸을 낮춰 지나가자.",
-	"[연습 4/5] 휴대폰 보행 안내를 들어 보자. %s를 누르면 목적지까지의 거리와 방향을 알려 준다.",
-	"[연습 5/5] 공동현관이다. 문 오른쪽 벽의 열림 버튼을 손으로 더듬어 누르자. (%s)",
+const TUT_INTRO := [
+	["경비 아저씨", "어이구, 이 밤에 어디 가요?"],
+	["나", "병원에요. 아버지가 깨어나셨대요."],
+	["경비 아저씨", "요 앞 골목이 공사 중인데… 나가기 전에 여기 복도에서 한번 연습하고 가요. 내가 봐 줄게."],
+	["", "화면은 앞이 보이지 않는 ‘나’의 세계다. 지팡이 끝이 닿은 곳과, 소리가 벽에 부딪혀 돌아온 곳만 잠깐 희미하게 드러난다."],
+	["", "아래쪽 하얀 동그라미는 지팡이 끝이 닿는 자리, 가운데 + 는 몸이 향한 쪽이다."],
+]
+
+## 튜토리얼 단계: [목표 띠, 짧은 자막 한 줄]
+const TUT_STEPS := [
+	["%s 키로 앞으로 걷기", "걸으면 지팡이가 좌우를 번갈아 짚어요."],
+	["발밑의 점자블록 따라가기", "줄무늬를 스치면 ‘드르륵’. 꺾이는 곳엔 오돌토돌한 점형블록이 있어요."],
+	["%s 키를 누른 채 배관 아래 지나가기", "경비 아저씨: 앞에 배관이 낮아요! 머리 높이는 지팡이로 못 찾아요."],
+	["%s 키로 휴대폰 길안내 듣기", "길을 모를 땐 휴대폰이 다음에 꺾을 곳을 알려 줘요."],
+	["현관 오른쪽 벽의 버튼판에서 ‘열림’ 누르기 (%s)", "버튼판이 열리면 마우스로 천천히 훑어 점자를 읽고, ‘열림’을 클릭해요."],
 ]
 
 
 func _tut_prompt() -> void:
-	var t: String = TUT_PROMPTS[tut_step]
+	var st: Array = TUT_STEPS[tut_step]
+	var goal: String = st[0]
+	var tip: String = st[1]
 	match tut_step:
-		0: t = t % _k("forward")
-		2: t = t % _k("crouch")
-		3: t = t % _k("phone")
-		4: t = t % _k("interact")
-	_notify(t, 9999.0)
+		0: goal = goal % _k("forward")
+		2: goal = goal % _k("crouch")
+		3: goal = goal % _k("phone")
+		4:
+			goal = goal % _k("interact")
+	_set_goal(goal, "튜토리얼 %d/5" % (tut_step + 1))
+	_notify(tip, 6.0)
 
 
 func _tut_advance(to_step: int) -> void:
 	if not tutorial_active or tut_step >= to_step:
 		return
 	tut_step = to_step
-	_play_sound(sound_ding, player.global_position + Vector3(0, 1.6, -0.5), -16)
 	_tut_prompt()
 
 
@@ -2560,23 +3416,26 @@ func _tut_press_door() -> void:
 	if tut_exit_open:
 		return
 	if tut_step < 4:
-		var left := "휴대폰 안내(%s)를 먼저 들어 보자." % _k("phone") if tut_step == 3 else "먼저 앞의 연습(%d/5)을 마쳐 보자." % (tut_step + 1)
-		_notify("열림 버튼이다. %s (일시정지 화면에서 ‘연습 건너뛰기’도 할 수 있다)" % left, 4)
+		_notify("열림 버튼이다. 위의 목표부터 해 보자.", 3)
 		return
 	tut_exit_open = true
 	_play_sound(sound_click, Vector3(TUT_X + 1.97, 1.1, -15.6), -6)
+	_play_sound(sound_slide_open, Vector3(TUT_X, 1.2, -16.2), -4)
 	for n in tut_door_nodes:
 		n.queue_free()
 	tut_door_nodes.clear()
 	_say("문이 열립니다.", 2.5)
 	get_tree().create_timer(2.6).timeout.connect(func():
 		if tutorial_active:
-			_notify("연습 끝! 열린 문으로 걸어 나가면 골목이다.\n이제부터는 안내가 없다. 지금까지 익힌 감각으로 병원 503호까지 가자.", 9999.0))
+			_set_goal("열린 문으로 나가기", "튜토리얼 완료")
+			_notify("경비 아저씨: 잘하네! 조심해서 다녀와요.", 4))
 
 
 # 본 게임 시작: 골목 입구로 나간다. 연습에서의 기록은 지운다.
 func _start_main(from_tutorial: bool) -> void:
 	tutorial_active = false
+	if from_tutorial and not bool(Settings.get_value("visual_walk_tutorial_cleared")):
+		Settings.set_value("visual_walk_tutorial_cleared", true)
 	if from_tutorial:
 		fade.color.a = 1.0
 		create_tween().tween_property(fade, "color:a", 0.0, 1.2)
@@ -2598,7 +3457,9 @@ func _start_main(from_tutorial: bool) -> void:
 	no_paving_time = 0.0
 	last_paving_pos = Vector3(0, 0.05, 3.2)
 	on_paving_msg = true if from_tutorial else on_paving_msg
-	_notify("공동현관을 나섰다. 병원은 골목 끝, 큰길 건너편에 있다.\n발밑의 점자블록을 찾아 따라가 보자.", 7)
+	_set_chapter(1)
+	_set_goal("점자블록을 따라 골목 끝까지 가기")
+	_notify("나: 병원은 골목 끝, 큰길 건너편이다.", 4)
 
 
 # ================================================================ v0.3.0: 도와주는 사람
@@ -2636,8 +3497,12 @@ func _wait(t: float) -> void:
 
 func _helper_say(line: String, duration: float) -> void:
 	_notify("지나가던 사람: “%s”" % line, duration)
-	_speak(line)
+	_speak(line, "male")
 	await _wait(duration)
+	var extra := 0.0
+	while _speaking() and extra < 8.0:      # 말이 끝날 때까지 다음 말로 넘어가지 않는다
+		await _wait(0.1)
+		extra += 0.1
 
 
 func _start_help() -> void:
@@ -2647,10 +3512,9 @@ func _start_help() -> void:
 	var fwd := -player.global_transform.basis.z
 	var side := player.global_transform.basis.x
 	for i in 3:
-		_play_sound(sound_step, p + fwd * (3.0 - i * 0.8) + side * 0.8, -16)
+		_play_sound(_step_sound(), p + fwd * (3.0 - i * 0.8) + side * 0.8, -16)
 		await _wait(0.35)
 	# 1. 먼저 묻는다. 사양하면 물러난다.
-	await _helper_say("저기요, 혹시 길을 찾고 계세요? 도와드릴까요?", 3.5)
 	var accept: bool = await _ask_help()
 	if not accept:
 		count_refused += 1
@@ -2658,7 +3522,7 @@ func _start_help() -> void:
 		await _wait(2.5)
 		await _helper_say("네, 알겠어요. 혹시 필요하시면 불러 주세요. 조심히 가세요.", 4.0)
 		for i in 4:
-			_play_sound(sound_step, p + side * (1.0 + i * 0.9) - fwd * 0.5, -18 - i * 3)
+			_play_sound(_step_sound(), p + side * (1.0 + i * 0.9) - fwd * 0.5, -18 - i * 3)
 			await _wait(0.4)
 		_notify("발소리가 멀어진다. 그 사람은 더 따라오지 않았다.", 3.5)
 		no_paving_time = -HELP_DELAY * 0.5     # 한동안은 다시 묻지 않는다
@@ -2678,7 +3542,7 @@ func _start_help() -> void:
 	var lines := _guide_lines(p, last_paving_pos)
 	for line in lines:
 		for i in 3:
-			_play_sound(sound_step, player.global_position + side * (-0.12 if i % 2 == 0 else 0.12), -18)
+			_play_sound(_step_sound(), player.global_position + side * (-0.12 if i % 2 == 0 else 0.12), -18)
 			await _wait(0.45)
 		await _helper_say(line, 3.4)
 	player.global_position = last_paving_pos
@@ -2724,39 +3588,19 @@ func _guide_lines(from: Vector3, to: Vector3) -> Array[String]:
 
 # 도와드릴까요? → [네, 부탁해요] [괜찮아요]. 마우스로 고르거나 1 / 2 키.
 func _ask_help() -> bool:
-	if help_choice == null:
-		help_choice = HBoxContainer.new()
-		help_choice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-		help_choice.offset_top = -252
-		help_choice.offset_bottom = -198
-		help_choice.offset_left = -280
-		help_choice.offset_right = 280
-		help_choice.alignment = BoxContainer.ALIGNMENT_CENTER
-		help_choice.add_theme_constant_override("separation", 18)
-		for opt in [[true, "1  네, 부탁해요"], [false, "2  괜찮아요"]]:
-			var b := Button.new()
-			b.text = opt[1]
-			b.custom_minimum_size = Vector2(230, 50)
-			var yes: bool = opt[0]
-			b.pressed.connect(func(): _answer_help(yes))
-			help_choice.add_child(b)
-		hud.add_child(help_choice)
 	help_choice_open = true
-	help_choice.visible = not paused
-	_notify("지나가던 사람: “도와드릴까요?”\n어떻게 대답할까?  (1: 네, 부탁해요 · 2: 괜찮아요)", 9999.0)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var answer: bool = await help_answered
-	return answer
+	var r := await _npc_choice("지나가던 사람", "저기요, 혹시 길을 찾고 계세요? 도와드릴까요?", ["네, 부탁해요", "괜찮아요"])
+	help_choice_open = false
+	if not paused:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	return r == 0
 
 
 func _answer_help(accept: bool) -> void:
-	if not help_choice_open:
+	if not help_choice_open or not dlg_running:
 		return
-	help_choice_open = false
-	help_choice.visible = false
-	if not paused:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	help_answered.emit(accept)
+	dlg_choice = 0 if accept else 1
+	dlg_step.emit()
 
 
 # ================================================================ v0.4.3: 신호등 없는 골목 찻길
@@ -2769,6 +3613,8 @@ func _side_cars_process(delta: float) -> void:
 			_spawn_side_car()
 	var p := player.global_position
 	var in_lane := p.z < SIDE_Z0 + 0.15 and p.z > SIDE_Z1 - 0.15 and absf(p.x) < SIDE_HALF_X
+	if in_lane and clock - side_last_in_lane > 0.5:
+		side_enter_time = clock          # 방금 찻길에 들어섰다
 	if in_lane:
 		side_last_in_lane = clock
 	for car in side_cars.duplicate():
@@ -2777,6 +3623,9 @@ func _side_cars_process(delta: float) -> void:
 		var front_s := b.position.x * dir + CAR_HALF
 		var limit_s := 1000.0
 		var player_s := p.x * dir
+		# 차가 가까이 다가오는 중인데 찻길에 들어서면: 급정거 + 경적, 보도로 물러난다 (v0.4.7)
+		if in_lane and not side_scare and car["moving_prev"] and player_s - front_s > 0.0 and player_s - front_s < 9.0 and clock - side_enter_time < 1.2:
+			_side_near_miss(car, p)
 		# 찻길 위의 사람 앞에서는 멈춘다 (신호가 없으니 운전자가 알아서 서는 것뿐)
 		if in_lane and player_s - front_s > -0.8 and player_s - front_s < 6.0:
 			limit_s = player_s - 1.6
@@ -2784,13 +3633,15 @@ func _side_cars_process(delta: float) -> void:
 				car["warned"] = true
 				count_close += 1
 				car["counted"] = true
-				_play_sound(sound_thud, b.position + Vector3(0, 0.4, 0), -16)
-				_notify("끼익— 엔진 소리가 바로 옆에서 멈춘다. 지금 찻길 한가운데다.\n차가 서서 기다리고 있다. 서둘러 건너편으로 건너자.", 5)
+				_play_sound(sound_brake, b.position + Vector3(0, 0.4, 0), 4, 40)
+				_notify("끼익— 바로 옆에서 차가 멈췄다! 서둘러 건너자.", 4)
 		var new_front := minf(front_s + SIDE_CAR_SPEED * delta, maxf(limit_s, front_s))
 		b.position.x = (new_front - CAR_HALF) * dir
 		var moving := new_front - front_s > 0.001
+		car["moving_prev"] = moving
 		var engine: AudioStreamPlayer3D = car["engine"]
-		engine.volume_db = -5.0 if moving else -13.0
+		engine.volume_db = -8.0 if moving else -16.0
+		engine.pitch_scale = 1.0 if moving else 0.8
 		# 건너자마자 등 뒤로 바짝 지나가는 차
 		if moving and not in_lane and not car["passed"] and clock - side_last_in_lane < 4.0:
 			if absf(p.x - b.position.x) < CAR_HALF + 0.8 and absf(p.z - SIDE_LANE) < 3.0:
@@ -2799,10 +3650,40 @@ func _side_cars_process(delta: float) -> void:
 					car["counted"] = true
 					count_close += 1
 				shake = maxf(shake, 0.2)
-				_notify("부우웅— 건너자마자 등 뒤로 차가 바짝 지나간다. 바람이 등을 훑는다.\n신호등이 없는 길에서는 차 소리만이 단서다.", 5)
+				if sound_whoosh:
+					_play_sound(sound_whoosh, p + Vector3(0, 1.0, 0.8), -2)
+				_notify("부우웅— 등 뒤로 차가 바짝 지나갔다.", 4)
 		if b.position.x * dir > SIDE_HALF_X + 3.0:
 			b.queue_free()
 			side_cars.erase(car)
+
+
+func _side_near_miss(car: Dictionary, p: Vector3) -> void:
+	side_scare = true
+	helping = true
+	var b: AnimatableBody3D = car["body"]
+	car["warned"] = true
+	car["counted"] = true
+	count_close += 1
+	count_honk += 1
+	_play_sound(sound_brake, b.position + Vector3(0, 0.4, 0), 6, 40)
+	_play_sound(sound_horn, b.position + Vector3(0, 1.0, 0), 2)
+	shake = maxf(shake, 0.4)
+	_notify("끼이익— 빠앙! 다가오던 차가 바로 앞에서 급히 멈췄다.", 3.0)
+	await _wait(2.4)
+	var tw := create_tween()
+	tw.tween_property(fade, "color:a", 0.85, 0.5)
+	await tw.finished
+	player.global_position = Vector3(p.x, 0.05, SIDE_Z0 + 0.9 if p.z > SIDE_LANE else SIDE_Z1 - 0.9)
+	player.velocity = Vector3.ZERO
+	step_phase = 0.0
+	var tw2 := create_tween()
+	tw2.tween_property(fade, "color:a", 0.0, 0.5)
+	await tw2.finished
+	_notify("차 소리가 가까워질 때 들어서면 위험하다.\n소리가 멀어지고 조용해진 뒤에 건너자.", 6)
+	helping = false
+	await _wait(6.0)
+	side_scare = false
 
 
 func _spawn_side_car() -> void:
@@ -2838,7 +3719,7 @@ func _spawn_side_car() -> void:
 	b.add_child(engine)
 	add_child(b)
 	engine.play()
-	side_cars.append({"body": b, "dir": dir, "engine": engine, "warned": false, "passed": false, "counted": false})
+	side_cars.append({"body": b, "dir": dir, "engine": engine, "warned": false, "passed": false, "counted": false, "moving_prev": true})
 
 
 # ================================================================ v0.4.3: 병원 현관 — 문을 놓아 버리는 사람
@@ -2870,11 +3751,11 @@ func _door_event() -> void:
 	await _walk_person(person, Vector3(start.x, 0, at_door.z + 1.0), 1.5)
 	await _walk_person(person, at_door, 1.5)
 	# 2) 유리문을 밀어 연다
-	_play_sound(sound_door, Vector3(0, 1.2, HOSP_DOOR_Z), -6)
+	_play_sound(sound_glass_open, Vector3(0, 1.2, HOSP_DOOR_Z), -3)
 	_pulse(Vector3(0, 1.2, HOSP_DOOR_Z), 0.0, ECHO_TAP)
 	var tw_open := create_tween()
 	tw_open.tween_property(hosp_hinge, "rotation:y", deg_to_rad(80.0), 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	_notify("끼익— 앞사람이 유리문을 밀어 연다. 열린 문틈으로 따라 들어가자.", 3.0)
+	_notify("앞사람이 유리문을 밀어 연다. 따라 들어가자.", 3.0)
 	for k in 3:
 		await _wait(0.23)
 		_pulse(_hosp_door_center(), 0.0, 2.4)
@@ -2896,7 +3777,7 @@ func _door_event() -> void:
 	if tw_close.is_running():          # 이미 끝난 트윈을 기다리면 영영 멈춘다
 		await tw_close.finished
 	# 5) 쾅
-	_play_sound(sound_door, Vector3(0, 1.2, HOSP_DOOR_Z), -2)
+	_play_sound(sound_glass_close, Vector3(0, 1.2, HOSP_DOOR_Z), 1)
 	_play_sound(sound_thud, target + Vector3(0, 1.3, -0.3), -2)
 	count_door += 1
 	stun = 0.9
@@ -2904,7 +3785,8 @@ func _door_event() -> void:
 	flash.color = Color(1, 1, 1, 0.5)
 	_pulse(Vector3(target.x, 1.3, HOSP_DOOR_Z), HEAD_TOUCH, ECHO_TAP)
 	player.global_position = target + Vector3(0, 0, 0.35)
-	_notify("쾅— 앞사람이 내가 다 들어오기도 전에 문을 놓았다. 되돌아온 유리문에 어깨와 이마를 부딪혔다.\n문이 닫히는 것은 볼 수 없다. 손잡이를 더듬어 직접 밀고 들어가자. (%s)" % _k("interact"), 8)
+	_notify("쾅— 앞사람이 문을 놓아 버렸다. 닫히는 유리문에 부딪혔다.", 5)
+	_set_goal("유리문 손잡이를 더듬어 밀고 들어가기 (%s)" % _k("interact"))
 	await _wait(0.9)
 	helping = false
 	await _wait(1.5)
@@ -2921,12 +3803,13 @@ func _push_hosp_door() -> void:
 	if helping:
 		return            # 문이 아직 닫히는 중
 	hosp_door_open = true
-	_play_sound(sound_door, Vector3(0, 1.2, HOSP_DOOR_Z), -6)
+	_play_sound(sound_glass_open, Vector3(0, 1.2, HOSP_DOOR_Z), -3)
 	_pulse(Vector3(0, 1.2, HOSP_DOOR_Z), 0.0, ECHO_TAP)
 	hosp_door_shape.set_deferred("disabled", true)
 	var tw := create_tween()
 	tw.tween_property(hosp_hinge, "rotation:y", deg_to_rad(80.0), 0.9).set_trans(Tween.TRANS_SINE)
-	_notify("손잡이를 찾아 유리문을 밀었다. 한 손으로 문을 붙잡은 채, 몸이 다 들어갈 때까지 천천히 지나간다.", 6)
+	_notify("유리문을 밀었다. 문을 붙잡은 채 천천히 지나간다.", 4)
+	_set_goal("점자블록을 따라 엘리베이터 앞으로 가기")
 
 
 # 움직이는 유리문 가운데의 월드 좌표 (울림을 문 위치에 낸다)
@@ -2992,7 +3875,7 @@ func _walk_person(person: Node3D, to: Vector3, speed: float) -> void:
 		if step_t >= 0.36:
 			step_t = 0.0
 			leg_sign = -leg_sign
-			_play_sound(sound_step, person.position, -12)
+			_play_sound(_step_sound(), person.position, -12)
 			_pulse(person.position + Vector3(0, 0.9, 0), 0.0, 1.5)
 		await get_tree().physics_frame
 
@@ -3005,7 +3888,7 @@ func _shop_chime(delta: float) -> void:
 	shop_clock = randf_range(9.0, 15.0)
 	var p := player.global_position
 	if p.x < 40.0 and p.z > -30.0 and p.z < 6.0 and not tutorial_active:
-		_play_sound(sound_chime, Vector3(7.0, 2.1, -15.0), -14, 22)
+		_play_sound(sound_chime, Vector3(7.0, 2.1, -15.0), -16, 22)
 
 
 # ================================================================ v0.4.3: 다시보기 — 화면 보기

@@ -65,6 +65,7 @@ const DEFAULTS := {
 	"show_aim": true,
 	"auto_sweep": true,         # 걸을 때 지팡이가 걸음에 맞춰 자동으로 좌우를 짚는다
 	"fullscreen": false,
+	"visual_walk_tutorial_cleared": false,   # 시각장애 보행 튜토리얼을 끝까지 마쳤는지 (마치기 전에는 반드시 튜토리얼부터, 건너뛸 수 없음)
 }
 
 var values := DEFAULTS.duplicate()
@@ -298,6 +299,51 @@ func speak(line: String) -> void:
 	if tts_voice == "" or not bool(get_value("tts_enabled")):
 		return
 	DisplayServer.tts_speak(line, tts_voice, int(get_value("tts_volume")), 1.0, float(get_value("tts_rate")), 0, true)
+
+
+## 역할별 목소리 (v0.4.7). 운영체제에 한국어 남성 음성이 있으면 그것을, 없으면 같은 음성의 높낮이·빠르기를 바꾼다.
+## female: 여성 인물 · male: 남성 인물 · elder: 나이 든 남성 · nav: 휴대폰 길안내 · announce: 안내 방송(엘리베이터, 신호기)
+const VOICE_ROLES := {
+	"female": {"pitch": 1.12, "rate": 1.0, "male": false},
+	"male": {"pitch": 0.7, "rate": 0.96, "male": true},
+	"guard": {"pitch": 0.78, "rate": 0.94, "male": true},
+	"elder": {"pitch": 0.6, "rate": 0.86, "male": true},
+	"nav": {"pitch": 1.05, "rate": 1.12, "male": false},
+	"announce": {"pitch": 0.98, "rate": 1.0, "male": false},
+}
+const MALE_NAMES := ["InJoon", "Hyunsu", "BongJin", "GookMin", "Injoon"]
+
+
+func _voice_for(male: bool) -> String:
+	if not ProjectSettings.get_setting("audio/general/text_to_speech", false):
+		return ""
+	var fallback := ""
+	for v in DisplayServer.tts_get_voices():
+		if not str(v.get("language", "")).begins_with("ko"):
+			continue
+		var is_male := false
+		for n in MALE_NAMES:
+			if str(v.get("name", "")).contains(n):
+				is_male = true
+		if is_male == male:
+			return str(v["id"])
+		if fallback == "":
+			fallback = str(v["id"])
+	return fallback
+
+
+## 역할에 맞는 목소리로 말한다. 남성 음성이 따로 있으면 높낮이는 그대로 둔다.
+func speak_as(line: String, role: String) -> void:
+	if tts_voice == "" or not bool(get_value("tts_enabled")):
+		return
+	var r: Dictionary = VOICE_ROLES.get(role, VOICE_ROLES["announce"])
+	var voice := _voice_for(r["male"])
+	if voice == "":
+		voice = tts_voice
+	var pitch: float = r["pitch"]
+	if r["male"] and voice != tts_voice:
+		pitch = 0.9 if role == "elder" else 1.0
+	DisplayServer.tts_speak(line, voice, int(get_value("tts_volume")), pitch, float(get_value("tts_rate")) * float(r["rate"]), 0, true)
 
 
 func stop_speaking() -> void:

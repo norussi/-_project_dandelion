@@ -158,9 +158,7 @@ func _box(pos: Vector3, size: Vector3, mat: Material, parent: Node) -> void:
 func _label(text: String, pos: Vector3, size: int, color: Color) -> void:
 	var l := Label3D.new()
 	l.text = text
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Malgun Gothic", "맑은 고딕", "Noto Sans CJK KR", "Noto Sans KR", "NanumGothic", "sans-serif"])
-	l.font = font
+	l.font = UiTheme.font()
 	l.font_size = size
 	l.pixel_size = 0.004
 	l.modulate = color

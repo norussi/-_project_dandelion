@@ -29,6 +29,9 @@
 [ext_resource type="Script" path="res://parts/floor_sign.gd" id="29_floorsign"]
 [ext_resource type="Script" path="res://parts/stair_guide_light.gd" id="30_stairguide"]
 
+[sub_resource type="BoxShape3D" id="BoxShape3D_railblock"]
+size = Vector3(3.6, 2.2, 0.1)
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_ramp"]
 size = Vector3(3.6, 0.1, 2.2)
 
@@ -244,7 +247,7 @@ material = ExtResource("3_4on3e")
 [node name="RoomWall_Part1" type="CSGBox3D" parent="Floor1/Structure" unique_id=1384159137]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.25, 1.5, 4)
 use_collision = true
-size = Vector3(0.2, 3, 8)
+size = Vector3(2.6, 3, 8)
 material = ExtResource("3_4on3e")
 
 [node name="RoomWall_Part2" type="CSGBox3D" parent="Floor1/Structure" unique_id=1802994348]
@@ -1064,7 +1067,7 @@ script = ExtResource("9_3mr0t")
 plate_text = "1-7"
 
 [node name="Elevator" type="StaticBody3D" parent="Floor1/Doors" unique_id=1010657508]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0, 8.13)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.25, 0, 8.13)
 script = ExtResource("9_3mr0t")
 kind = 3
 width = 1.4
@@ -1359,7 +1362,7 @@ material = ExtResource("3_4on3e")
 [node name="RoomWall_Part1" type="CSGBox3D" parent="Floor2/Structure" unique_id=2110280212]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.25, 1.5, 4)
 use_collision = true
-size = Vector3(0.2, 3, 8)
+size = Vector3(2.6, 3, 8)
 material = ExtResource("3_4on3e")
 
 [node name="RoomWall_Part2" type="CSGBox3D" parent="Floor2/Structure" unique_id=1068442679]
@@ -2179,7 +2182,7 @@ script = ExtResource("9_3mr0t")
 plate_text = "2-7"
 
 [node name="Elevator" type="StaticBody3D" parent="Floor2/Doors" unique_id=111392592]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0, 8.13)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.25, 0, 8.13)
 script = ExtResource("9_3mr0t")
 kind = 3
 width = 1.4
@@ -2465,7 +2468,7 @@ material = ExtResource("3_4on3e")
 [node name="RoomWall_Part1" type="CSGBox3D" parent="Floor3/Structure" unique_id=1510389087]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.25, 1.5, 4)
 use_collision = true
-size = Vector3(0.2, 3, 8)
+size = Vector3(2.6, 3, 8)
 material = ExtResource("3_4on3e")
 
 [node name="RoomWall_Part2" type="CSGBox3D" parent="Floor3/Structure" unique_id=222068642]
@@ -3297,7 +3300,7 @@ script = ExtResource("9_3mr0t")
 plate_text = "3-7"
 
 [node name="Elevator" type="StaticBody3D" parent="Floor3/Doors" unique_id=1862509977]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0, 8.13)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.25, 0, 8.13)
 script = ExtResource("9_3mr0t")
 kind = 3
 width = 1.4
@@ -3598,7 +3601,7 @@ material = ExtResource("3_4on3e")
 [node name="RoomWall_Part1" type="CSGBox3D" parent="Floor4/Structure" unique_id=1162197124]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.25, 1.5, 4)
 use_collision = true
-size = Vector3(0.2, 3, 8)
+size = Vector3(2.6, 3, 8)
 material = ExtResource("3_4on3e")
 
 [node name="RoomWall_Part2" type="CSGBox3D" parent="Floor4/Structure" unique_id=1163818077]
@@ -4391,7 +4394,7 @@ script = ExtResource("9_3mr0t")
 plate_text = "4-7"
 
 [node name="Elevator" type="StaticBody3D" parent="Floor4/Doors" unique_id=627312716]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0, 8.13)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.25, 0, 8.13)
 script = ExtResource("9_3mr0t")
 kind = 3
 width = 1.4
@@ -4654,6 +4657,12 @@ transform = Transform3D(0.857493, -0.514496, 0, 0.514496, 0.857493, 0, 0, 0, 1, 
 size = Vector3(3.6, 0.05, 0.05)
 material = ExtResource("4_bssq0")
 
+[node name="Block" type="StaticBody3D" parent="Stairwell/RailA_1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Stairwell/RailA_1/Block"]
+shape = SubResource("BoxShape3D_railblock")
+
 [node name="TopLanding_2" type="CSGBox3D" parent="Stairwell" unique_id=959722320]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.8, 3.55, 9.5)
 use_collision = true
@@ -4737,6 +4746,12 @@ transform = Transform3D(0.857493, -0.514496, 0, 0.514496, 0.857493, 0, 0, 0, 1, 
 size = Vector3(3.6, 0.05, 0.05)
 material = ExtResource("4_bssq0")
 
+[node name="Block" type="StaticBody3D" parent="Stairwell/RailA_2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Stairwell/RailA_2/Block"]
+shape = SubResource("BoxShape3D_railblock")
+
 [node name="StepB_2_00" type="CSGBox3D" parent="Stairwell" unique_id=1837852153]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.475, 1.3, 10.7)
 size = Vector3(0.25, 1, 2.2)
@@ -4812,6 +4827,12 @@ shape = SubResource("BoxShape3D_ramp")
 transform = Transform3D(0.857493, 0.514496, 0, -0.514496, 0.857493, 0, 0, 0, 1, -17.1, 1.8, 9.5)
 size = Vector3(3.6, 0.05, 0.05)
 material = ExtResource("4_bssq0")
+
+[node name="Block" type="StaticBody3D" parent="Stairwell/RailB_2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Stairwell/RailB_2/Block"]
+shape = SubResource("BoxShape3D_railblock")
 
 [node name="TopLanding_3" type="CSGBox3D" parent="Stairwell" unique_id=1730162577]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.8, 7.15, 9.5)
@@ -4896,6 +4917,12 @@ transform = Transform3D(0.857493, -0.514496, 0, 0.514496, 0.857493, 0, 0, 0, 1, 
 size = Vector3(3.6, 0.05, 0.05)
 material = ExtResource("4_bssq0")
 
+[node name="Block" type="StaticBody3D" parent="Stairwell/RailA_3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Stairwell/RailA_3/Block"]
+shape = SubResource("BoxShape3D_railblock")
+
 [node name="StepB_3_00" type="CSGBox3D" parent="Stairwell" unique_id=365337452]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.475, 4.9, 10.7)
 size = Vector3(0.25, 1, 2.2)
@@ -4971,6 +4998,12 @@ shape = SubResource("BoxShape3D_ramp")
 transform = Transform3D(0.857493, 0.514496, 0, -0.514496, 0.857493, 0, 0, 0, 1, -17.1, 5.4, 9.5)
 size = Vector3(3.6, 0.05, 0.05)
 material = ExtResource("4_bssq0")
+
+[node name="Block" type="StaticBody3D" parent="Stairwell/RailB_3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Stairwell/RailB_3/Block"]
+shape = SubResource("BoxShape3D_railblock")
 
 [node name="TopLanding_4" type="CSGBox3D" parent="Stairwell" unique_id=701159973]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.8, 10.75, 9.5)
@@ -5055,6 +5088,12 @@ transform = Transform3D(0.857493, -0.514496, 0, 0.514496, 0.857493, 0, 0, 0, 1, 
 size = Vector3(3.6, 0.05, 0.05)
 material = ExtResource("4_bssq0")
 
+[node name="Block" type="StaticBody3D" parent="Stairwell/RailA_4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Stairwell/RailA_4/Block"]
+shape = SubResource("BoxShape3D_railblock")
+
 [node name="StepB_4_00" type="CSGBox3D" parent="Stairwell" unique_id=563503590]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.475, 8.5, 10.7)
 size = Vector3(0.25, 1, 2.2)
@@ -5130,6 +5169,12 @@ shape = SubResource("BoxShape3D_ramp")
 transform = Transform3D(0.857493, 0.514496, 0, -0.514496, 0.857493, 0, 0, 0, 1, -17.1, 9, 9.5)
 size = Vector3(3.6, 0.05, 0.05)
 material = ExtResource("4_bssq0")
+
+[node name="Block" type="StaticBody3D" parent="Stairwell/RailB_4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Stairwell/RailB_4/Block"]
+shape = SubResource("BoxShape3D_railblock")
 
 [node name="OutsideDoorLight" type="CSGBox3D" parent="Stairwell" unique_id=1128201058]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19.88, -0.75, 9.6)

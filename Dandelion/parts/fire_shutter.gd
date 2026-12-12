@@ -24,6 +24,8 @@ extends StaticBody3D
 
 const BOX_H := 0.32        # 셔터 박스 높이
 const SLAT_H := 0.1        # 철판 한 장 높이
+const DOOR_W := 0.7        # 간이 문 폭
+const DOOR_H := 1.8        # 간이 문 높이
 
 static var _stripe_tex: ImageTexture
 
@@ -42,7 +44,7 @@ func get_prompt() -> String:
 
 
 func interact() -> Dictionary:
-	return {"msg": "방화셔터가 내려와 복도를 막고 있다.\n불길과 연기가 번지지 않도록 막는 화재 차단벽이다. 이쪽으로는 갈 수 없다.", "event": "shutter"}
+	return {"msg": "방화셔터가 내려와 복도를 막고 있다.\n한쪽에 사람이 드나드는 간이 문이 있지만, 건너편에 불길이 번져 손잡이가 뜨겁다. 이쪽으로는 갈 수 없다.", "event": "shutter"}
 
 
 func _rebuild() -> void:
@@ -82,8 +84,9 @@ func _rebuild() -> void:
 	# 앞뒤 표지
 	for side in [1.0, -1.0]:
 		var basis := Basis.IDENTITY if side > 0 else Basis(Vector3.UP, PI)
-		_label("방화셔터", basis, Vector3(0, -0.85, 0.035 * side), 64, Color(0.82, 0.08, 0.05))
-		_label("화재 시 자동으로 내려와 불길과 연기를 막습니다", basis, Vector3(0, -1.1, 0.035 * side), 22, Color(0.12, 0.12, 0.12))
+		_label("방화셔터", basis, Vector3(0, -0.4, 0.035 * side), 64, Color(0.82, 0.08, 0.05))
+		_label("화재 시 자동으로 내려와 불길과 연기를 막습니다", basis, Vector3(0, -0.7, 0.035 * side), 22, Color(0.12, 0.12, 0.12))
+	_build_small_door(rail_top)
 	# 바닥 빗금: 셔터가 내려오는 자리 (물건을 두면 안 되는 곳)
 	var stripe := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -104,6 +107,32 @@ func _rebuild() -> void:
 	_shape.position.y = height * 0.5
 	_add(_shape, self)
 	_update_curtain()
+
+
+## 간이 문(비상문): 셔터가 내려와도 사람이 드나들 수 있도록 셔터 막 한쪽에 단 작은 문.
+## 셔터 막의 일부라서 셔터와 함께 올라가고 내려온다. 앞뒤 양쪽에서 보인다.
+func _build_small_door(rail_top: float) -> void:
+	var cx := width * 0.5 - 0.75
+	var cy := -rail_top + DOOR_H * 0.5
+	var frame_mat := StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.2, 0.2, 0.22)
+	frame_mat.metallic = 0.4
+	frame_mat.roughness = 0.5
+	var leaf_mat := StandardMaterial3D.new()
+	leaf_mat.albedo_color = Color(0.36, 0.52, 0.42)
+	leaf_mat.metallic = 0.3
+	leaf_mat.roughness = 0.55
+	var handle_mat := StandardMaterial3D.new()
+	handle_mat.albedo_color = Color(0.85, 0.85, 0.86)
+	handle_mat.metallic = 0.8
+	handle_mat.roughness = 0.3
+	_box(Vector3(cx, cy, 0), Vector3(DOOR_W + 0.1, DOOR_H + 0.05, 0.075), frame_mat, _curtain)   # 문틀
+	_box(Vector3(cx, cy - 0.01, 0), Vector3(DOOR_W - 0.04, DOOR_H - 0.06, 0.09), leaf_mat, _curtain)   # 문짝
+	for side in [1.0, -1.0]:
+		var basis := Basis.IDENTITY if side > 0 else Basis(Vector3.UP, PI)
+		_box(Vector3(cx + DOOR_W * 0.5 - 0.12, cy - 0.05, 0.06 * side), Vector3(0.12, 0.03, 0.04), handle_mat, _curtain)   # 손잡이
+		_label("간이 문", basis, Vector3(cx, cy + 0.55, 0.05 * side), 30, Color(1, 1, 1))
+		_label("비상문", basis, Vector3(cx, cy + 0.3, 0.05 * side), 20, Color(1, 1, 1))
 
 
 func _update_curtain() -> void:
@@ -146,10 +175,7 @@ func _box(pos: Vector3, size: Vector3, mat: Material, parent: Node) -> void:
 func _label(text: String, basis: Basis, pos: Vector3, size: int, color: Color) -> void:
 	var l := Label3D.new()
 	l.text = text
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Malgun Gothic", "맑은 고딕", "Noto Sans CJK KR", "Noto Sans KR", "NanumGothic", "sans-serif"])
-	font.font_weight = 700
-	l.font = font
+	l.font = UiTheme.bold_font()
 	l.font_size = size
 	l.pixel_size = 0.004
 	l.modulate = color

@@ -44,9 +44,7 @@ func _rebuild() -> void:
 	_lamp = _box(Vector3(0, 0.3, 0.02), Vector3(0.14, 0.1, 0.1), red)                             # 표시등
 	var l := Label3D.new()
 	l.text = "발신기\n누르세요"
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Malgun Gothic", "맑은 고딕", "Noto Sans CJK KR", "Noto Sans KR", "NanumGothic", "sans-serif"])
-	l.font = font
+	l.font = UiTheme.bold_font()
 	l.font_size = 20
 	l.pixel_size = 0.0035
 	l.modulate = Color.WHITE

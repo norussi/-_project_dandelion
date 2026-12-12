@@ -153,7 +153,9 @@ main으로 가는 PR에서는 3개 플랫폼 빌드만 해 보고, 결과 파일
 │   ├── parts/                    # 체험 2 부품: 문, 불, 연기, 유도등, 층수 표지, 계단통로유도등, 방화셔터, 백드래프트, 완강기, 비상벨
 │   ├── materials/, shaders/      # 체험 2 재질과 화면 효과
 │   └── README.md                 # 게임 상세 설명, 새 체험 추가하는 법
-├── docs/research/                # 체험 설계를 위한 자료 조사 (기관 보고서, 참고자료 정리)
+├── docs/
+│   ├── research/                 # 체험별 참고 자료와 게임에 반영한 내용
+│   └── survey/                   # 당사자 설문지와 결과
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 ├── CODE_OF_CONDUCT.md
@@ -161,6 +163,12 @@ main으로 가는 PR에서는 3개 플랫폼 빌드만 해 보고, 결과 파일
 ```
 
 새 체험은 `Dandelion/stages/` 아래에 폴더를 만들고 `Dandelion/core/game.gd`의 체험 목록(`STAGES`)에 한 줄을 추가하면 체험 선택 화면에 나타납니다. 자세한 방법은 [`Dandelion/README.md`](Dandelion/README.md#새-체험-추가하는-법)를 보세요.
+
+## 문서
+
+- [참고 자료 — 시각장애 보행](docs/research/시각장애_보행.md)
+- [참고 자료 — 화재 대피](docs/research/화재_대피.md)
+- [시각장애 보행 설문지](docs/survey/시각장애_보행_설문.pdf) · [설문 결과와 반영 내역](docs/survey/시각장애_보행_설문_결과.pdf)
 
 ## 이 체험이 아닌 것
 

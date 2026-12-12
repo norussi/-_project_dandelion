@@ -457,9 +457,7 @@ func _cyl(pos: Vector3, radius: float, height: float, mat: Material, parent: Nod
 func _label(text: String, pos: Vector3, size: int, color: Color, parent: Node) -> void:
 	var l := Label3D.new()
 	l.text = text
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Malgun Gothic", "맑은 고딕", "Noto Sans CJK KR", "Noto Sans KR", "NanumGothic", "sans-serif"])
-	l.font = font
+	l.font = UiTheme.font()
 	l.font_size = size
 	l.pixel_size = 0.003
 	l.modulate = color

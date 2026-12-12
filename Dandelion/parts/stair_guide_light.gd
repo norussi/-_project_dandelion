@@ -100,10 +100,7 @@ func _rebuild() -> void:
 func _label(text: String, pos: Vector3, size: int) -> void:
 	var lb := Label3D.new()
 	lb.text = text
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(FONT_NAMES)
-	font.font_weight = 800
-	lb.font = font
+	lb.font = UiTheme.bold_font()
 	lb.font_size = size
 	lb.pixel_size = 0.0018
 	lb.modulate = GREEN

@@ -4,6 +4,8 @@ extends Node3D
 ## 자세를 낮추고, 코와 입을 막고, 초록색 유도등을 따라 계단으로 대피해야 한다.
 
 const DEFAULT_DENSITY := 0.5
+## 자세를 낮추고 코와 입도 막았을 때 연기 속에서 호흡이 줄어드는 속도 배율 (낮춤만 1.0, 막기만 0.45)
+const BOTH_ACTIONS_DRAIN := 0.06
 
 var player: CharacterBody3D
 var env: Environment
@@ -50,6 +52,11 @@ var _sleeve: Panel
 var _end_panel: PanelContainer
 var _end_title: Label
 var _end_body: RichTextLabel
+var _end_pages: Array = []
+var _end_page := 0
+var _end_prev: Button
+var _end_next: Button
+var _end_page_label: Label
 
 
 func _ready() -> void:
@@ -137,11 +144,13 @@ func _update_breath(delta: float) -> void:
 	var drain := 0.0
 	if in_smoke:
 		drain = (_density / 0.6) * (1.0 if low else 3.0) * (0.45 if player.covering else 1.0)
+		# 올바른 행동 두 가지(자세 낮추기 + 코와 입 막기)를 함께 하면 호흡이 거의 줄지 않는다
+		if low and player.covering:
+			drain = (_density / 0.6) * BOTH_ACTIONS_DRAIN
 		_t_smoke += delta
 		if player.covering:
 			_t_smoke_cover += delta
-	else:
-		drain = -5.0   # 맑은 공기에서는 회복
+	# 연기가 옅은 곳(계단 등)에서도 호흡이 차오르지 않는다. 한 번 잃은 호흡은 되돌아오지 않는다.
 	drain += _heat * 28.0
 	breath = clampf(breath - drain * delta, 0.0, 100.0)
 	_t_play += delta
@@ -171,7 +180,11 @@ func _update_breath(delta: float) -> void:
 
 func _update_prompt() -> void:
 	var obj: Object = player.looked_object()
-	_prompt.text = obj.get_prompt() if obj else ""
+	var t: String = obj.get_prompt() if obj else ""
+	# 부품들이 "E  ..."로 쓴 안내를 지금 설정한 상호작용 키로 바꿔 보여 준다
+	if t.begins_with("E  "):
+		t = Settings.key("interact") + "  " + t.substr(3)
+	_prompt.text = t
 
 
 func _update_hints(delta: float) -> void:
@@ -179,9 +192,9 @@ func _update_hints(delta: float) -> void:
 	if not low and _density > 0.2:
 		_stand_smoke_time += delta
 		if _stand_smoke_time > 3.0:
-			_hint("crouch", "연기는 위로 올라간다. 자세를 낮추자!  (C)", 4.0)
+			_hint("crouch", "연기는 위로 올라간다. 자세를 낮추자!  (%s)" % Settings.key("crouch_toggle"), 4.0)
 	if _stand_smoke_time > 9.0:
-		_hint("cover", "숨쉬기가 힘들다… 소매로 코와 입을 막자!  (F 누르고 있기)", 4.0)
+		_hint("cover", "숨쉬기가 힘들다… 소매로 코와 입을 막자!  (%s 누르고 있기)" % Settings.key("cover"), 4.0)
 	if player.global_position.z > 8.3:
 		_hint("corridor", "복도도 연기로 가득하다.\n초록색 유도등을 따라가자.", 4.0)
 	if player.global_position.x < -15.0:
@@ -189,7 +202,9 @@ func _update_hints(delta: float) -> void:
 	if _heat > 0.05:
 		_hint("fire", "불이다! 너무 뜨겁다. 이쪽으로는 갈 수 없다.", 3.5)
 	for s in get_tree().get_nodes_in_group("fire_shutters"):
-		if player.global_position.distance_to(s.global_position) < 4.5:
+		# 같은 층에서 가까이 갔을 때만 (윗층·아랫층 복도에서 바로 위·아래를 지날 때는 띄우지 않는다)
+		var near: Vector3 = player.global_position - s.global_position
+		if absf(near.y) < 1.5 and Vector2(near.x, near.z).length() < 4.5:
 			_hint("shutter", "방화셔터가 내려와 복도가 막혀 있다.\n불길과 연기가 번지지 않게 막는 화재 차단벽이다. 계단으로 돌아가자.", 4.5)
 	if breath < 35.0:
 		_hint("low", "숨이 막힌다… 서둘러야 해!", 3.0)
@@ -508,23 +523,32 @@ func _show_end(success: bool) -> void:
 		t += "%s 뜨거운 문을 열지 않고 다른 길을 찾았다\n" % ok
 	t += "%s 1층까지 내려가 출구 상황을 확인했다\n" % (ok if _f1_reached else no)
 	t += "%s 지지대를 펼쳐 완강기를 고정하고 로프를 내린 뒤 벨트를 입고 내려왔다\n" % (ok if (_desc_log.has("desc_arm") and _desc_log.has("desc_hook") and _desc_log.has("desc_rope") and _desc_log.has("desc_belt") and success) else no)
-	t += "\n[b]실제 화재가 났을 때[/b]\n"
+	_end_pages = [t, ""]
+	t = "[b]실제 화재가 났을 때[/b]\n\n"
 	t += "1. \"불이야!\" 크게 외치고 비상벨(발신기)을 누릅니다.\n"
 	t += "2. 젖은 수건이나 옷소매로 코와 입을 막고, 자세를 낮춰 이동합니다.\n"
 	t += "3. 초록색 유도등을 따라 계단으로 대피합니다. 엘리베이터는 타지 않습니다.\n"
 	t += "4. 문을 열기 전 손등으로 손잡이를 만져 보고, 뜨거우면 열지 않습니다.\n    닫힌 방에 공기가 들어가면 불길이 폭발하듯 덮칩니다(백드래프트).\n"
-	t += "5. 계단이 불길이나 연기로 막혔다면 창가의 완강기(피난사다리)를 씁니다.\n    ①지지대에 고리를 걸어 고정 ②아래를 확인하고 로프를 창밖으로 내림\n    ③벨트를 겨드랑이 밑 가슴 위에 걸고 조임 ④창밖으로 나가 벽을 밀며 내려감\n"
+	t += "5. 계단이 불길이나 연기로 막혔다면 창가의 완강기(피난사다리)를 씁니다.\n"
 	t += "6. 밖으로 대피한 뒤 119에 신고합니다.\n\n"
-	t += "[color=#777777][R] 다시 하기[/color]"
-	_end_body.text = t
+	_end_pages[1] = t
+	_set_end_page(0)
 	_end_panel.visible = true
 
 
+## 엔딩 화면은 두 장: 1) 이번 대피 돌아보기  2) 실제 화재가 났을 때
+func _set_end_page(i: int) -> void:
+	_end_page = clampi(i, 0, _end_pages.size() - 1)
+	_end_body.text = _end_pages[_end_page]
+	_end_page_label.text = "%d / %d" % [_end_page + 1, _end_pages.size()]
+	_end_prev.disabled = _end_page == 0
+	_end_next.disabled = _end_page == _end_pages.size() - 1
+
+
 # ================================================================== HUD
-func _korean_font() -> SystemFont:
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Malgun Gothic", "맑은 고딕", "Noto Sans CJK KR", "Noto Sans KR", "NanumGothic", "sans-serif"])
-	return font
+## 시각장애 보행 체험과 같은 글꼴(Pretendard). 없는 글자는 시스템 한글 글꼴로 채운다.
+func _korean_font() -> Font:
+	return UiTheme.font()
 
 
 func _build_hud() -> void:
@@ -578,15 +602,15 @@ func _build_hud() -> void:
 	dot.position -= Vector2(2, 2)
 
 	# 호흡 게이지
-	var bl := _label(root, 16, Color(1, 1, 1, 0.85))
+	var bl := _label(root, 18, Color(1, 1, 1, 0.85))
 	bl.text = "호흡"
-	bl.position = Vector2(24, 18)
+	bl.position = Vector2(24, 17)
 	_breath_bar = ProgressBar.new()
 	_breath_bar.show_percentage = false
 	_breath_bar.max_value = 100.0
 	_breath_bar.value = 100.0
-	_breath_bar.position = Vector2(70, 22)
-	_breath_bar.size = Vector2(240, 16)
+	_breath_bar.position = Vector2(80, 22)
+	_breath_bar.size = Vector2(276, 18)
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0, 0, 0, 0.45)
 	bg.set_corner_radius_all(4)
@@ -597,16 +621,16 @@ func _build_hud() -> void:
 	_breath_bar.add_theme_stylebox_override("fill", _breath_fill)
 	_breath_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_breath_bar)
-	_posture = _label(root, 14, Color(1, 1, 1, 0.65))
-	_posture.position = Vector2(24, 46)
-	_objective = _label(root, 16, Color(1, 0.95, 0.6, 0.95))
-	_objective.position = Vector2(24, 72)
+	_posture = _label(root, 16, Color(1, 1, 1, 0.65))
+	_posture.position = Vector2(24, 50)
+	_objective = _label(root, 18, Color(1, 0.95, 0.6, 0.95))
+	_objective.position = Vector2(24, 80)
 	_objective.add_theme_color_override("font_outline_color", Color.BLACK)
 	_objective.add_theme_constant_override("outline_size", 4)
 	_objective.text = "목표: 1층 출구로 대피한다"
 
 	# 상호작용 안내
-	_prompt = _label(root, 20, Color(1, 1, 1, 0.95))
+	_prompt = _label(root, 23, Color(1, 1, 1, 0.95))
 	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_prompt.offset_top = -120
 	_prompt.offset_bottom = -90
@@ -616,7 +640,7 @@ func _build_hud() -> void:
 	_prompt.add_theme_color_override("font_outline_color", Color.BLACK)
 	_prompt.add_theme_constant_override("outline_size", 6)
 
-	var help := _label(root, 13, Color(1, 1, 1, 0.5))
+	var help := _label(root, 15, Color(1, 1, 1, 0.5))
 	help.text = "W A S D 이동  ·  마우스 시선  ·  C 자세 낮추기  ·  F / 우클릭(누르고 있기) 코와 입 막기  ·  E / 좌클릭 상호작용  ·  Esc 마우스 해제"
 	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -641,7 +665,7 @@ func _build_hud() -> void:
 	_msg_box.add_theme_stylebox_override("panel", mb)
 	_msg_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_msg_box)
-	_msg = _label(_msg_box, 22, Color.WHITE)
+	_msg = _label(_msg_box, 25, Color.WHITE)
 	_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_msg_box.visible = false
 
@@ -660,21 +684,39 @@ func _build_hud() -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 14)
 	_end_panel.add_child(vb)
-	_end_title = _label(vb, 32, Color(0.12, 0.12, 0.12))
+	_end_title = _label(vb, 40, Color(0.12, 0.12, 0.12))
 	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_body = RichTextLabel.new()
 	_end_body.bbcode_enabled = true
 	_end_body.fit_content = true
-	_end_body.custom_minimum_size = Vector2(640, 0)
-	_end_body.add_theme_font_size_override("normal_font_size", 17)
-	_end_body.add_theme_font_size_override("bold_font_size", 18)
-	_end_body.add_theme_color_override("default_color", Color(0.15, 0.15, 0.15))
+	_end_body.custom_minimum_size = Vector2(860, 420)
+	_end_body.add_theme_font_size_override("normal_font_size", 22)
+	_end_body.add_theme_font_size_override("bold_font_size", 24)
+	_end_body.add_theme_color_override("default_color", Color(0.08, 0.08, 0.08))
+	_end_body.add_theme_constant_override("line_separation", 9)
 	_end_body.add_theme_font_override("normal_font", font)
-	var bold := SystemFont.new()
-	bold.font_names = font.font_names
-	bold.font_weight = 700
-	_end_body.add_theme_font_override("bold_font", bold)
+	_end_body.add_theme_font_override("bold_font", UiTheme.bold_font())
 	vb.add_child(_end_body)
+	var nav := HBoxContainer.new()
+	nav.alignment = BoxContainer.ALIGNMENT_CENTER
+	nav.add_theme_constant_override("separation", 16)
+	vb.add_child(nav)
+	_end_prev = Button.new()
+	_end_prev.text = "◀ 이전"
+	_end_prev.custom_minimum_size = Vector2(130, 48)
+	_end_prev.add_theme_font_size_override("font_size", 18)
+	_end_prev.pressed.connect(func() -> void: _set_end_page(_end_page - 1))
+	nav.add_child(_end_prev)
+	_end_page_label = _label(nav, 19, Color(0.3, 0.3, 0.3))
+	_end_next = Button.new()
+	_end_next.text = "다음 ▶"
+	_end_next.custom_minimum_size = Vector2(130, 48)
+	_end_next.add_theme_font_size_override("font_size", 18)
+	_end_next.pressed.connect(func() -> void: _set_end_page(_end_page + 1))
+	nav.add_child(_end_next)
+	var again := _label(vb, 18, Color(0.45, 0.45, 0.45))
+	again.text = "[R] 다시 하기"
+	again.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_panel.visible = false
 
 

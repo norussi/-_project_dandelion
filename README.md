@@ -155,7 +155,7 @@ main으로 가는 PR에서는 3개 플랫폼 빌드만 해 보고, 결과 파일
 │   └── README.md                 # 게임 상세 설명, 새 체험 추가하는 법
 ├── docs/
 │   ├── research/                 # 체험별 참고 자료와 게임에 반영한 내용
-│   └── survey/                   # 당사자 설문지와 결과
+│   └── survey/                   # 당사자·전문가 의견 (설문, 인터뷰, 자문)
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 ├── CODE_OF_CONDUCT.md
@@ -168,7 +168,7 @@ main으로 가는 PR에서는 3개 플랫폼 빌드만 해 보고, 결과 파일
 
 - [참고 자료 — 시각장애 보행](docs/research/시각장애_보행.md)
 - [참고 자료 — 화재 대피](docs/research/화재_대피.md)
-- [시각장애 보행 설문지](docs/survey/시각장애_보행_설문.pdf) · [설문 결과와 반영 내역](docs/survey/시각장애_보행_설문_결과.pdf)
+- [시각장애 보행 설문지](docs/survey/20261129_시각장애보행_설문지.pdf) · [설문 결과와 반영 내역](docs/survey/20261129_시각장애보행_설문결과.pdf)
 
 ## 이 체험이 아닌 것
 

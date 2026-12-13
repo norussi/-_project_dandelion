@@ -201,11 +201,13 @@ func _update_hints(delta: float) -> void:
 		_hint("stairs", "비상계단이다. 1층 출구까지 내려가자!", 3.5)
 	if _heat > 0.05:
 		_hint("fire", "불이다! 너무 뜨겁다. 이쪽으로는 갈 수 없다.", 3.5)
-	for s in get_tree().get_nodes_in_group("fire_shutters"):
+	for d in get_tree().get_nodes_in_group("fire_doors"):
+		if not d.closed:
+			continue
 		# 같은 층에서 가까이 갔을 때만 (윗층·아랫층 복도에서 바로 위·아래를 지날 때는 띄우지 않는다)
-		var near: Vector3 = player.global_position - s.global_position
+		var near: Vector3 = player.global_position - d.global_position
 		if absf(near.y) < 1.5 and Vector2(near.x, near.z).length() < 4.5:
-			_hint("shutter", "방화셔터가 내려와 복도가 막혀 있다.\n불길과 연기가 번지지 않게 막는 화재 차단벽이다. 계단으로 돌아가자.", 4.5)
+			_hint("fire_door", "방화문이 닫혀 복도가 막혀 있다.\n불길과 연기가 번지지 않게 막는 문이다. 계단으로 돌아가자.", 4.5)
 	if breath < 35.0:
 		_hint("low", "숨이 막힌다… 서둘러야 해!", 3.0)
 

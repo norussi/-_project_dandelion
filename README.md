@@ -155,7 +155,7 @@ main으로 가는 PR에서는 3개 플랫폼 빌드만 해 보고, 결과 파일
 │   └── README.md                 # 게임 상세 설명, 새 체험 추가하는 법
 ├── docs/
 │   ├── research/                 # 체험별 참고 자료와 게임에 반영한 내용
-│   └── survey/                   # 당사자 설문지와 결과
+│   └── survey/                   # 당사자·전문가 의견 (설문, 인터뷰, 자문)
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 ├── CODE_OF_CONDUCT.md

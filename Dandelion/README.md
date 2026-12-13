@@ -86,7 +86,7 @@ Godot 4.3 이상을 대상으로 작성한 체험형 교육 게임입니다. 메
 
 - **시작 화면** (`menu/splash.tscn`): 프로그램의 시작 씬. 엔진 부팅 화면(`boot_splash`)과 같은 Godot 로고·배경·위치에 "Made with"를 더해 1.6초 보여 준 뒤 메인 메뉴로 넘어갑니다. 로고 파일과 출처는 `menu/godot/`에 있습니다 (CC BY 4.0).
 - **메인 메뉴**: 오른쪽 아래 GitHub 버튼 왼쪽에 작은 "Made with Godot" 마크.
-- **화재 대피 새 부품** (`parts/`): `stair_guide_light.gd`(층계참의 신형 계단통로유도등, 위·아래 층 표시), `fire_shutter.gd`(2층 방화셔터), `backdraft.gd`(뜨거운 문을 열 때 쏟아지는 불길).
+- **화재 대피 새 부품** (`parts/`): `stair_guide_light.gd`(층계참의 신형 계단통로유도등, 위·아래 층 표시), `fire_door.gd`(층마다 있는 양개형 방화문, 2층만 닫힘), `backdraft.gd`(뜨거운 문을 열 때 쏟아지는 불길).
 - **백드래프트**: 뜨거운 문(`SchoolDoor.Kind.HOT`)은 손잡이 확인 뒤 다시 E로 억지로 열 수 있고, 열면 `main.gd`의 `_backdraft()`가 불길·충격음·밀려남·호흡 -55를 처리합니다. 3층 3-2 교실 문을 뜨거운 문으로 바꾸고 문 뒤 벽에 출입구를 뚫었습니다.
 - **완강기** (`parts/descender.gd`): 지지대(ANCHOR)가 창문 아래에 접혀 있다가 펼쳐지는 팔이 되었고, 단계가 하나 늘었습니다(0 함 닫힘 ~ 6 벨트 착용). `interact()`가 `anim`, `look`, `stand`를 돌려주면 `main.gd`의 `_play_install()`이 그동안 조작을 막고 시선을 돌리며, `installing` 상태에서는 호흡이 줄지 않습니다.
 - **복도 통로유도등**: 층마다 4개(약 10m 간격)로 줄였습니다.

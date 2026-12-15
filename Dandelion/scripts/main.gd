@@ -38,6 +38,7 @@ var _outside := false
 var _descent_t := 0.0
 var _descent_view: Node3D      # 완강기 하강 3인칭 연출 (scripts/descent_view.gd)
 var _objective: Label
+var _hud_status: Array[Control] = []   # 왼쪽 위 호흡·자세·목표 (결과 화면에서는 숨긴다)
 
 # HUD
 var _fx: ShaderMaterial
@@ -499,6 +500,9 @@ func _faint() -> void:
 func _show_end(success: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_prompt.text = ""
+	# 결과 창 뒤로 왼쪽 위 호흡·목표 글자가 겹쳐 보이지 않게 숨긴다
+	for c in _hud_status:
+		c.visible = false
 	var low_pct := int(100.0 * _t_moving_low / maxf(_t_moving, 0.01))
 	var cover_pct := int(100.0 * _t_smoke_cover / maxf(_t_smoke, 0.01))
 	var ok := "[color=#3a9a5b]✔[/color]"
@@ -518,7 +522,9 @@ func _show_end(success: bool) -> void:
 	t += "%s 비상벨을 눌러 화재를 알렸다\n" % (ok if _alarm_on else no)
 	t += "%s 자세를 낮춰 이동했다 (%d%%)\n" % [ok if low_pct >= 60 else no, low_pct]
 	t += "%s 코와 입을 막았다 (%d%%)\n" % [ok if cover_pct >= 50 else no, cover_pct]
-	t += "%s 엘리베이터를 타려 하지 않았다\n" % (no if _elevator_tried else ok)
+	# 의식을 잃은 경우에는 엘리베이터 앞까지 가지 않았을 수도 있으니, 실제로 눌러 본 경우에만 적는다
+	if success or _elevator_tried:
+		t += "%s 엘리베이터를 타려 하지 않았다\n" % (no if _elevator_tried else ok)
 	if _backdraft_hit:
 		t += "%s 뜨거운 문을 열어 불길이 덮쳤다 (백드래프트)\n" % no
 	elif _hot_checked:
@@ -630,6 +636,7 @@ func _build_hud() -> void:
 	_objective.add_theme_color_override("font_outline_color", Color.BLACK)
 	_objective.add_theme_constant_override("outline_size", 4)
 	_objective.text = "목표: 1층 출구로 대피한다"
+	_hud_status = [bl, _breath_bar, _posture, _objective]
 
 	# 상호작용 안내
 	_prompt = _label(root, 23, Color(1, 1, 1, 0.95))

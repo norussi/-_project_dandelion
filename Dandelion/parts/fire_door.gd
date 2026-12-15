@@ -43,7 +43,8 @@ func get_prompt() -> String:
 
 func interact() -> Dictionary:
 	if closed:
-		return {"msg": "방화문이 닫혀 복도를 막고 있다.\n손등을 손잡이에 대 보니 뜨겁다. 건너편에 불길이 번졌다. 이쪽으로는 갈 수 없다.", "event": "fire_door"}
+		# 뜨거운 손잡이를 확인한 것이므로 다른 뜨거운 문과 같이 처리한다 (결과 화면 ‘뜨거운 문을 열지 않고 다른 길을 찾았다’)
+		return {"msg": "방화문이 닫혀 복도를 막고 있다.\n손등을 손잡이에 대 보니 뜨겁다. 건너편에 불길이 번졌다. 이쪽으로는 갈 수 없다.", "event": "hot_checked"}
 	return {"msg": "평소에 열어 두는 방화문이다.\n화재 때 닫히면 불길과 연기가 번지는 것을 막는다.", "event": "fire_door"}
 
 

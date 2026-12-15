@@ -261,6 +261,7 @@ var spoken_msg := false         # 지금 자막을 소리로도 읽는 중인지
 var voice_seq_id := 0
 var nav_parts: Array = []        # 마지막 길안내 문장의 조각 (녹음 조각 잇기용)
 var goal_box: PanelContainer
+var goal_on := false   # 목표 띠를 보여야 하는지 (일시정지 창이 열려 있으면 잠시 숨긴다)
 var goal_tag: Label
 var dlg_portrait: Control
 var dlg_left: VBoxContainer
@@ -1505,8 +1506,10 @@ func _set_chapter(n: int) -> void:
 ## 지금 목표를 화면 위 가운데에 띄운다. tag는 앞의 작은 글씨 (튜토리얼 2/5 등).
 func _set_goal(text: String, tag := "") -> void:
 	if text == "":
+		goal_on = false
 		goal_box.visible = false
 		return
+	goal_on = true
 	goal_tag.text = tag if tag != "" else ("튜토리얼" if tutorial_active else (CHAPTERS[chapter][0] if chapter >= 1 else "목표"))
 	objective.text = text
 	if not goal_box.visible or objective.get_meta("last", "") != text:
@@ -1517,6 +1520,12 @@ func _set_goal(text: String, tag := "") -> void:
 		goal_box.offset_left = -goal_box.get_combined_minimum_size().x * 0.5
 		goal_box.offset_right = goal_box.get_combined_minimum_size().x * 0.5
 	objective.set_meta("last", text)
+	_sync_goal()
+
+
+## 일시정지·설정·엔딩 창이 열려 있으면 목표 띠가 창 위에 겹치지 않게 숨긴다.
+func _sync_goal() -> void:
+	goal_box.visible = goal_on and not panel.visible
 
 
 func _intro_sequence() -> void:
@@ -1562,7 +1571,7 @@ func _controls_line() -> String:
 
 func _show_pause_text() -> void:
 	title.text = "일시정지"
-	body.text = (("지금 목표   %s\n\n" % objective.text if goal_box.visible else "")
+	body.text = (("지금 목표   %s\n\n" % objective.text if goal_on else "")
 		+ "%s / %s   걷기 · 뒤로        %s / %s   옆걸음\n" % [_k("forward"), _k("back"), _k("left"), _k("right")]
 		+ "마우스   몸 돌리기        %s   서두르기\n" % _k("sprint")
 		+ "%s   지팡이로 짚기        %s   발 앞 짚기\n" % [_k("cane_tap"), _k("tap")]
@@ -1583,10 +1592,12 @@ func _open_settings() -> void:
 		return
 	settings_open = true
 	panel.hide()
+	goal_box.visible = false
 	var menu: Control = preload("res://menu/settings_menu.gd").new()
 	menu.closed.connect(func():
 		settings_open = false
 		panel.show()
+		_sync_goal()
 		if paused and not finished:
 			_show_pause_text()
 		elif not playing:
@@ -1612,6 +1623,7 @@ func _on_action() -> void:
 func _resume() -> void:
 	paused = false
 	panel.hide()
+	_sync_goal()
 	message.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if help_choice_open else Input.MOUSE_MODE_CAPTURED
 	if help_choice:
@@ -1622,6 +1634,7 @@ func _begin(with_tutorial: bool) -> void:
 	playing = true
 	paused = false
 	panel.hide()
+	_sync_goal()
 	message.visible = true
 	cane.visible = true
 	aim.visible = true
@@ -1682,6 +1695,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause_game") and playing and not finished:
 		paused = not paused
 		panel.visible = paused
+		_sync_goal()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (paused or help_choice_open) else Input.MOUSE_MODE_CAPTURED
 		if help_choice:
 			help_choice.visible = help_choice_open and not paused
@@ -2576,7 +2590,7 @@ func _num_braille(n: int) -> String:
 
 func _open_touch(kind: String, item: Dictionary) -> void:
 	touch_open = true
-	if goal_box.visible:
+	if goal_on:
 		objective.set_meta("before_touch", [objective.text, goal_tag.text])
 	_set_goal("마우스로 천천히 훑어 점자 읽기 · 클릭으로 누르기", "손끝")
 	touch_kind = kind
@@ -3016,6 +3030,7 @@ func _finish() -> void:
 		e.stop()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	objective.hide()
+	_set_goal("")
 	seq_queue.clear()
 	if hum_player:
 		hum_player.stop()

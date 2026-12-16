@@ -5,7 +5,7 @@ extends Node
 
 const MAIN_MENU := "res://menu/main_menu.tscn"
 const GITHUB_URL := "https://github.com/norussi/-_project_dandelion"
-const VERSION := "1.0.0"
+const VERSION := "1.0.1"
 
 const STAGES := [
 	{

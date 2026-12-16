@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-16
+
+### 수정
+- **시각장애 보행 — 횡단보도 모양**: 화면 보기(V)에서 횡단보도 흰 줄이 90도 돌아가 걷는 방향으로 길게 그려지던 것을, 실제처럼 찻길 방향으로 긴 줄이 건너는 방향으로 이어지도록 고침 (큰길·골목 찻길 두 곳)
+
 ## [1.0.0] - 2026-12-15
 
 최종 버전입니다. 화재 대피를 실제에 가깝게 고치고(0.4.8로 합쳐 두었던 변경 포함), 두 체험의 결과 화면에서 글자가 겹치던 문제를 고쳤습니다.
@@ -250,6 +255,7 @@
 ### 변경
 - 프로젝트 이름을 임시 이름 `Echo Road(잔향)`에서 `민들레(Dandelion)`로 변경
 
+[1.0.1]: https://github.com/norussi/-_project_dandelion/releases/tag/v1.0.1
 [1.0.0]: https://github.com/norussi/-_project_dandelion/releases/tag/v1.0.0
 [0.4.7]: https://github.com/norussi/-_project_dandelion/releases/tag/v0.4.7
 [0.4.6]: https://github.com/norussi/-_project_dandelion/releases/tag/v0.4.6

@@ -3952,14 +3952,15 @@ func _build_reveal() -> void:
 	add_child(reveal_root)
 	_flat(Rect2(-30, ROAD_Z1, 60, ROAD_Z0 - ROAD_Z1), 0.004, "asphalt")
 	_flat(Rect2(-SIDE_HALF_X, SIDE_Z1, SIDE_HALF_X * 2, SIDE_Z0 - SIDE_Z1), 0.004, "asphalt")
-	var x := -1.9
-	while x < 1.9:
-		_flat(Rect2(x, ROAD_Z1 + 0.3, 0.45, ROAD_Z0 - ROAD_Z1 - 0.6), 0.008, "paint")
-		x += 0.9
-	x = 3.6
-	while x < 5.8:
-		_flat(Rect2(x, SIDE_Z1 + 0.25, 0.4, SIDE_Z0 - SIDE_Z1 - 0.5), 0.008, "paint")
-		x += 0.8
+	# 횡단보도 흰 줄: 차가 다니는 방향(x)으로 긴 막대를 건너는 방향(z)으로 띄엄띄엄 놓는다
+	var z := ROAD_Z0 - 0.55
+	while z > ROAD_Z1 + 0.3:
+		_flat(Rect2(-2.0, z - 0.45, 4.0, 0.45), 0.008, "paint")
+		z -= 0.9
+	z = SIDE_Z0 - 0.45
+	while z > SIDE_Z1 + 0.25:
+		_flat(Rect2(3.6, z - 0.4, 2.2, 0.4), 0.008, "paint")
+		z -= 0.8
 	for r in paving_rects:
 		_flat(r, 0.012, "paving")
 	for r in warning_rects:
